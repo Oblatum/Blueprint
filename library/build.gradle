@@ -1,7 +1,5 @@
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'kotlin-parcelize'
-apply plugin: 'com.google.devtools.ksp'
 
 android {
     namespace 'dev.jahir.blueprint'
@@ -26,14 +24,7 @@ android {
         versionCode Blueprint.version
         versionName Blueprint.versionName
         vectorDrawables.useSupportLibrary true
-        proguardFiles 'proguard-android-optimize.txt', 'proguard-rules.pro'
-        consumerProguardFiles 'proguard-android-optimize.txt', 'proguard-rules.pro'
-
-        ksp {
-            arg("room.schemaLocation", "$projectDir/schemas")
-            arg("room.incremental", "true")
-            arg("room.expandProjection", "true")
-        }
+        consumerProguardFiles 'proguard-rules.pro'
     }
 
     buildTypes {
@@ -43,13 +34,7 @@ android {
         }
         release {
             minifyEnabled false
-            proguardFiles 'proguard-android-optimize.txt', 'proguard-rules.pro'
-            consumerProguardFiles 'proguard-android-optimize.txt', 'proguard-rules.pro'
         }
-    }
-
-    sourceSets {
-        main.java.srcDirs += 'src/main/kotlin'
     }
 
     packagingOptions {
@@ -68,8 +53,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = '17'
+    publishing {
+        singleVariant("release")
     }
 
     buildFeatures {
@@ -78,6 +63,9 @@ android {
 }
 
 dependencies {
+    // AppTracker in the Oblatum fork still uses Retrofit.
+    implementation 'com.squareup.retrofit2:converter-gson:3.0.0'
+    implementation 'com.squareup.retrofit2:converter-scalars:3.0.0'
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     api(Libs.kuper) {
         transitive = true
