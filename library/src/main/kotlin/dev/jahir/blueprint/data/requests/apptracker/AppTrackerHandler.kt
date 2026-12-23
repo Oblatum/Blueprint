@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
 import com.google.gson.GsonBuilder
+import dev.jahir.blueprint.data.models.AppInfoDTO
 import dev.jahir.blueprint.data.models.RequestApp
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.async
@@ -29,6 +30,8 @@ import java.io.ByteArrayOutputStream
  * Manages both app metadata uploads and icon uploads to S3.
  */
 object AppTrackerHandler {
+    private const val ICON_CONTENT_TYPE = "image/png"
+
     private var appTrackerService: AppTrackerService? = null
     private var s3UploadService: S3UploadService? = null
 
@@ -59,11 +62,14 @@ object AppTrackerHandler {
 
     /**
      * Upload icon requests to AppTracker backend.
-     * This performs a two-step process:
-     * 1. Upload app metadata to /app-info/create
-     * 2. Upload icons in parallel to S3 using signed URLs
+     * This performs a multi-step process:
+     * 1. Upload app metadata to /app-info/create and collect returned appInfoIds
+     * 2. For each app in parallel:
+     *    a. Request a pre-signed upload URL via POST /app-icon/upload-url
+     *    b. Upload PNG bytes to S3 with the returned requiredHeaders
+     *    c. Confirm the upload via POST /app-icon/confirm
      *
-     * @param context Android context (unused but kept for consistency)
+     * @param context Android context
      * @param selectedApps List of apps to upload
      * @param accessKey AppTracker API access key
      * @param baseUrl AppTracker API base URL
@@ -88,13 +94,13 @@ object AppTrackerHandler {
 
                 // Step 1: Create app info metadata in batches (max 25 per batch to avoid body size limits)
                 val appInfoRequests = selectedApps.map { app ->
-
                     val isSystem = try {
                         (context.packageManager.getApplicationInfo(
                             app.packageName, 0
                         ).flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        false
                     }
-                    catch (_: PackageManager.NameNotFoundException) {false}
 
                     AppInfoCreateRequest(
                         languageCode = languageCode,
@@ -109,20 +115,38 @@ object AppTrackerHandler {
                 val service = getAppTrackerService(baseUrl)
                 val batchSize = 25
                 val batches = appInfoRequests.chunked(batchSize)
+                val createdAppInfos = ArrayList<AppInfoDTO>(selectedApps.size)
                 Log.d("Blueprint-AppTracker", "Uploading metadata in ${batches.size} batch(es)")
 
                 batches.forEachIndexed { index, batch ->
                     Log.d("Blueprint-AppTracker", "Uploading batch ${index + 1}/${batches.size} (${batch.size} apps)")
-                    service.createAppInfo(authHeader, batch)
-                    Log.d("Blueprint-AppTracker", "Batch ${index + 1} uploaded successfully")
+                    val response = service.createAppInfo(authHeader, batch)
+                    createdAppInfos.addAll(response)
+                    Log.d("Blueprint-AppTracker", "Batch ${index + 1} uploaded successfully (${response.size} DTOs)")
                 }
+
+                val appInfoIdByComponent = createdAppInfos.mapNotNull { dto ->
+                    dto.id?.let { id -> (dto.packageName to dto.mainActivity) to id }
+                }.toMap()
+                val appInfoIdByPackage = createdAppInfos.mapNotNull { dto ->
+                    dto.id?.let { id -> dto.packageName to id }
+                }.toMap()
 
                 Log.d("Blueprint-AppTracker", "All metadata uploaded, starting icon uploads")
 
                 // Step 2: Upload icons in parallel (with throttling via limitedParallelism)
                 val uploadResults = selectedApps.map { app ->
                     async {
-                        uploadSingleIcon(app, authHeader, service)
+                        val mainActivity = app.component.extractMainActivity()
+                        val appInfoId = appInfoIdByComponent[app.packageName to mainActivity]
+                            ?: appInfoIdByPackage[app.packageName]
+                        if (appInfoId == null) {
+                            val errorMsg = "Missing appInfoId for ${app.packageName} ($mainActivity)"
+                            Log.e("Blueprint-AppTracker", errorMsg)
+                            false to errorMsg
+                        } else {
+                            uploadSingleIcon(app, appInfoId, authHeader, service)
+                        }
                     }
                 }.awaitAll()
 
@@ -149,27 +173,24 @@ object AppTrackerHandler {
     }
 
     /**
-     * Upload a single app's icon to S3.
-     * Gets a signed URL from AppTracker, then uploads the PNG to S3.
+     * Upload a single app's icon to S3 and confirm with AppTracker.
+     * Converts icon to PNG first to obtain contentLength, requests a signed URL,
+     * uploads with requiredHeaders, and confirms via /app-icon/confirm.
      *
      * @param app The app whose icon to upload
+     * @param appInfoId The UUID returned by /app-info/create for this app
      * @param authHeader Bearer authorization header
      * @param service AppTracker service instance
      * @return Pair<Success: Boolean, ErrorMessage: String?>
      */
     private suspend fun uploadSingleIcon(
         app: RequestApp,
+        appInfoId: String,
         authHeader: String,
         service: AppTrackerService
     ): Pair<Boolean, String?> {
         return try {
-            Log.d("Blueprint-AppTracker", "Getting upload URL for ${app.packageName}")
-
-            // Get signed upload URL from AppTracker
-            val urlResponse = service.generateUploadUrl(authHeader, app.packageName)
-            Log.d("Blueprint-AppTracker", "Got S3 upload URL for ${app.packageName}")
-
-            // Convert icon drawable to PNG bytes
+            // Convert icon drawable to PNG bytes first so we can send exact contentLength
             val bitmap = app.icon?.toBitmap()
                 ?: return (false to "Icon is null for ${app.packageName}").also {
                     Log.w("Blueprint-AppTracker", "Icon is null for ${app.packageName}")
@@ -179,12 +200,43 @@ object AppTrackerHandler {
             val pngBytes = outputStream.toByteArray()
             Log.d("Blueprint-AppTracker", "Converted ${app.packageName} icon to PNG (${pngBytes.size} bytes)")
 
-            // Upload to S3 using signed URL
-            val requestBody = pngBytes.toRequestBody("image/png".toMediaTypeOrNull())
-            val s3Service = getS3UploadService()
-            s3Service.uploadToS3(urlResponse.uploadURL, "image/png", requestBody)
+            // Step 2a: Request signed upload URL from AppTracker
+            Log.d("Blueprint-AppTracker", "Requesting upload URL for ${app.packageName} (appInfoId=$appInfoId)")
+            val urlResponse = service.generateUploadUrl(
+                authHeader,
+                AppIconUploadUrlRequest(
+                    appInfoId = appInfoId,
+                    contentLength = pngBytes.size.toLong(),
+                    contentType = ICON_CONTENT_TYPE
+                )
+            )
+            Log.d("Blueprint-AppTracker", "Got S3 upload URL for ${app.packageName} (objectKey=${urlResponse.objectKey})")
 
-            Log.d("Blueprint-AppTracker", "Successfully uploaded icon for ${app.packageName}")
+            // Step 2b: Upload to S3 using signed URL and required headers
+            val requiredHeaders = urlResponse.requiredHeaders.orEmpty()
+            val contentType = requiredHeaders.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                ?.value ?: ICON_CONTENT_TYPE
+            val uploadHeaders = if (requiredHeaders.keys.any { it.equals("Content-Type", ignoreCase = true) }) {
+                requiredHeaders
+            } else {
+                requiredHeaders + ("Content-Type" to contentType)
+            }
+            val requestBody = pngBytes.toRequestBody(contentType.toMediaTypeOrNull())
+            val s3Service = getS3UploadService()
+            s3Service.uploadToS3(urlResponse.uploadURL, uploadHeaders, requestBody)
+            Log.d("Blueprint-AppTracker", "Uploaded PNG to S3 for ${app.packageName}")
+
+            // Step 2c: Confirm icon upload with AppTracker
+            service.confirmIconUpload(
+                authHeader,
+                AppIconConfirmUploadRequest(
+                    appInfoId = appInfoId,
+                    objectKey = urlResponse.objectKey
+                )
+            )
+
+            Log.d("Blueprint-AppTracker", "Successfully uploaded and confirmed icon for ${app.packageName}")
             true to null
         } catch (e: Exception) {
             val errorMsg = "Failed to upload icon for ${app.packageName}: ${e.message}"
