@@ -32,6 +32,8 @@ fun Context.isRunningOnTv(): Boolean {
     return isTvMode || (hasLeanback && !hasTouchscreen)
 }
 
+// Use the device locale for app labels without changing this app's language.
+@SuppressLint("AppBundleLocaleChanges")
 internal fun Context.getLocalizedName(packageName: String, defaultName: String): String {
     var appName: String? = null
     try {
@@ -43,7 +45,6 @@ internal fun Context.getLocalizedName(packageName: String, defaultName: String):
             val altCntxt =
                 createPackageContext(packageName, Context.CONTEXT_IGNORE_SECURITY)
             val configuration = res.configuration
-
             appName =
                 altCntxt.createConfigurationContext(configuration).getString(appInfo.labelRes)
         } catch (_: Exception) {
