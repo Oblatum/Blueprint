@@ -31,6 +31,31 @@ data class AppInfoCreateRequest(
 )
 
 /**
+ * Request body for /app-icon/upload-url endpoint
+ */
+data class AppIconUploadUrlRequest(
+    @SerializedName("appInfoId")
+    val appInfoId: String,
+
+    @SerializedName("contentLength")
+    val contentLength: Long,
+
+    @SerializedName("contentType")
+    val contentType: String
+)
+
+/**
+ * Request body for /app-icon/confirm endpoint
+ */
+data class AppIconConfirmUploadRequest(
+    @SerializedName("appInfoId")
+    val appInfoId: String,
+
+    @SerializedName("objectKey")
+    val objectKey: String
+)
+
+/**
  * Extracts the main activity from a Blueprint component string.
  * Component format: "com.example.app/com.example.app.MainActivity"
  * Returns: "com.example.app.MainActivity"

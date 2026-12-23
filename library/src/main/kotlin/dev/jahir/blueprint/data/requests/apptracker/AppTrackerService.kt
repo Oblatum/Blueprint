@@ -5,14 +5,13 @@
  */
 package dev.jahir.blueprint.data.requests.apptracker
 
+import dev.jahir.blueprint.data.models.AppIconDTO
 import dev.jahir.blueprint.data.models.AppIconUploadUrlResponse
 import dev.jahir.blueprint.data.models.AppInfoDTO
 import retrofit2.http.Body
-import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Headers
 import retrofit2.http.POST
-import retrofit2.http.Query
 
 /**
  * Retrofit service interface for AppTracker API
@@ -34,13 +33,26 @@ interface AppTrackerService {
     /**
      * Generate a signed S3 upload URL for an app icon.
      * @param authorization Bearer token in format "Bearer {access_key}"
-     * @param packageName Android package name
-     * @return Response containing the signed S3 upload URL
+     * @param request Upload URL request containing appInfoId, contentLength, and contentType
+     * @return Response containing the signed S3 upload URL, objectKey, and required headers
      */
     @Headers("Accept: application/json")
-    @GET("app-icon/generate-upload-url")
+    @POST("app-icon/upload-url")
     suspend fun generateUploadUrl(
         @Header("Authorization") authorization: String,
-        @Query("packageName") packageName: String
+        @Body request: AppIconUploadUrlRequest
     ): AppIconUploadUrlResponse
+
+    /**
+     * Confirm that an app icon has been uploaded to S3.
+     * @param authorization Bearer token in format "Bearer {access_key}"
+     * @param request Confirmation request containing appInfoId and objectKey
+     * @return Confirmed app icon metadata
+     */
+    @Headers("Accept: application/json")
+    @POST("app-icon/confirm")
+    suspend fun confirmIconUpload(
+        @Header("Authorization") authorization: String,
+        @Body request: AppIconConfirmUploadRequest
+    ): AppIconDTO
 }
