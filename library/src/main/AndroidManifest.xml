@@ -69,10 +69,16 @@
         <package android:name="com.motorola.launcher3" />
         <package android:name="com.motorola.personalize" />
         <package android:name="com.motorola.moto.overlay.personalizelauncher" />
+        <!-- Xposed icon-pack modules whose desktop icon may be hidden -->
+        <package android:name="btm.m.os4.systemuihook" />
+        <package android:name="com.richardluo.globalIconPack" />
 
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />

@@ -1,6 +1,8 @@
 package dev.jahir.blueprint.extensions
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.res.Resources
 import android.graphics.drawable.Drawable
@@ -15,25 +17,71 @@ fun getDefaultAppIcon(): Drawable? {
     return Resources.getSystem().getAppDrawable(android.R.mipmap.sym_def_app_icon)
 }
 
-fun Context.getAppIcon(pkg: String, preferBanner: Boolean = false): Drawable? {
+fun Context.getAppIcon(pkg: String, preferBanner: Boolean = false): Drawable? =
+    getAppIcon(pkg, null, preferBanner)
+
+fun Context.getAppIcon(pkg: String, component: String?, preferBanner: Boolean = false): Drawable? {
     if (!pkg.hasContent()) return null
-    var icon: Drawable? = getOriginalAppIcon(pkg)
-    if (icon != null) return icon
+    val componentName = parseComponentName(component, pkg)
+    var icon: Drawable? = null
     try {
         // If we should prefer the app's banner, try to get it first so that if it fails we can fallback to the icon
         if (preferBanner) {
-            icon = loadBanner(pkg)
-            if (icon == null) icon = packageManager.getApplicationBanner(pkg)
+            if (componentName != null) {
+                icon = loadActivityBanner(componentName)
+                if (icon == null) icon = runCatching { packageManager.getActivityBanner(componentName) }.getOrNull()
+            }
+            if (icon == null) icon = loadBanner(pkg)
+            if (icon == null) icon = runCatching { packageManager.getApplicationBanner(pkg) }.getOrNull()
+        }
+        if (icon == null) icon = getOriginalAppIcon(pkg, component)
+        if (icon == null && componentName != null) {
+            icon = loadActivityIcon(componentName)
+            if (icon == null) icon = runCatching { packageManager.getActivityIcon(componentName) }.getOrNull()
         }
         if (icon == null) icon = loadIcon(pkg)
         if (icon == null) icon = packageManager.getApplicationIcon(pkg)
     } catch (e: Exception) {
+        if (icon == null) icon = getOriginalAppIcon(pkg, component)
         if (icon == null) icon = drawable(string(R.string.icons_placeholder))
         if (icon == null) icon = drawable(R.drawable.ic_na_launcher)
         if (icon == null) icon = getDefaultAppIcon()
     }
     return icon
 }
+
+private fun Context.loadActivityIcon(componentName: ComponentName): Drawable? {
+    return try {
+        val ai = getActivityInfo(componentName) ?: return null
+        var icon = ai.loadIcon(packageManager)
+        if (icon == null && ai.iconResource != 0) {
+            icon = getResources(ai.applicationInfo)?.getAppDrawable(ai.iconResource)
+        }
+        icon
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private fun Context.loadActivityBanner(componentName: ComponentName): Drawable? {
+    return try {
+        val ai = getActivityInfo(componentName) ?: return null
+        var banner = ai.loadBanner(packageManager)
+        if (banner == null && ai.bannerResource != 0) {
+            banner = getResources(ai.applicationInfo)?.getAppDrawable(ai.bannerResource)
+        }
+        banner
+    } catch (e: Exception) {
+        null
+    }
+}
+
+private fun Context.getActivityInfo(componentName: ComponentName): ActivityInfo? =
+    try {
+        packageManager.getActivityInfoCompat(componentName, 0)
+    } catch (e: Exception) {
+        null
+    }
 
 private fun Context.loadIcon(pkg: String): Drawable? {
     return try {

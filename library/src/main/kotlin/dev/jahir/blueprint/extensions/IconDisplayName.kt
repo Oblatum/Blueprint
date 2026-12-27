@@ -1,7 +1,7 @@
 package dev.jahir.blueprint.extensions
 
 import android.content.Context
-import android.os.Build
+import android.content.Intent
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.models.Icon
 import dev.jahir.frames.extensions.resources.getAttributeValue
@@ -9,82 +9,187 @@ import dev.jahir.frames.extensions.resources.nextOrNull
 import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
 
-internal fun Context.getIconDisplayName(icon: Icon): String {
+fun Context.getIconDisplayName(icon: Icon): String {
     val fallback = icon.name
-    val drawableName = try {
-        resources.getResourceEntryName(icon.resId)
-    } catch (_: Exception) {
-        null
-    }
+    val drawableName = getIconDrawableName(icon) ?: return fallback
 
-    if (drawableName.isNullOrBlank()) return fallback
-
-    IconAppLabelMapping.getInstalledAppLabel(this, drawableName)?.let { return it }
+    installedAppLabel(drawableName)?.let { return it }
 
     return IconNameMapping.get(this)[drawableName].orEmpty().ifBlank { fallback }
 }
 
+fun Context.getIconDrawableName(icon: Icon): String? =
+    DrawableEntryNameCache.get(this, icon.resId)
+
+fun Context.getMappedIconName(drawableName: String): String? =
+    IconNameMapping.get(this)[drawableName]?.takeIf { it.isNotBlank() }
+
+/**
+ * Builds a `drawableName -> installedAppLabel` map using a single launcher query rather than
+ * per-icon PackageManager lookups so search indexing stays fast on large icon libraries.
+ */
+fun Context.buildInstalledDrawableLabels(): Map<String, String> {
+    val pm = packageManager
+    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val resolved = runCatching { pm.queryIntentActivitiesCompat(launcherIntent, 0) }
+        .getOrDefault(emptyList())
+    if (resolved.isEmpty()) return emptyMap()
+
+    val labelByComponent = HashMap<String, String>(resolved.size)
+    val labelByPackage = HashMap<String, String>(resolved.size)
+    for (ri in resolved) {
+        val ai = ri.activityInfo ?: continue
+        val pkg = ai.packageName ?: continue
+        val cls = ai.name ?: continue
+        val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrNull().orEmpty()
+        if (label.isEmpty()) continue
+        labelByComponent.putIfAbsent("$pkg/$cls", label)
+        labelByPackage.putIfAbsent(pkg, label)
+    }
+
+    val result = HashMap<String, String>()
+    val byComponents = AppFilterPackages.getComponents(this)
+    for ((drawableName, components) in byComponents) {
+        for (raw in components) {
+            val cn = parseComponentName(raw) ?: continue
+            val exact = labelByComponent["${cn.packageName}/${cn.className}"]
+            if (!exact.isNullOrBlank()) {
+                result[drawableName] = exact
+                break
+            }
+        }
+    }
+    val byPackages = AppFilterPackages.get(this)
+    for ((drawableName, pkgs) in byPackages) {
+        if (drawableName in result) continue
+        for (pkg in pkgs) {
+            val lbl = labelByPackage[pkg]
+            if (!lbl.isNullOrBlank()) {
+                result[drawableName] = lbl
+                break
+            }
+        }
+    }
+    return result
+}
+
+/**
+ * Builds a pre-lowercased search text index (`resId -> searchable text`) covering the formatted
+ * icon name, raw drawable entry name, localized `appname.xml` name, and optional installed label.
+ */
+fun Context.buildIconSearchIndex(
+    icons: Iterable<Icon>,
+    installedLabels: Map<String, String> = emptyMap(),
+): Map<Int, String> {
+    val nameMap = IconNameMapping.get(this)
+    val index = HashMap<Int, String>()
+    for (icon in icons) {
+        if (icon.resId in index) continue
+        val drawableName = getIconDrawableName(icon).orEmpty()
+        val mappedName = if (drawableName.isNotEmpty()) nameMap[drawableName].orEmpty() else ""
+        val installed = if (drawableName.isNotEmpty()) installedLabels[drawableName].orEmpty() else ""
+        val combined = buildString {
+            append(icon.name)
+            if (drawableName.isNotEmpty()) {
+                append(' ')
+                append(drawableName)
+            }
+            if (mappedName.isNotEmpty()) {
+                append(' ')
+                append(mappedName)
+            }
+            if (installed.isNotEmpty()) {
+                append(' ')
+                append(installed)
+            }
+        }.lowercase(Locale.ROOT)
+        index[icon.resId] = combined
+    }
+    return index
+}
+
+fun Context.matchesIconQuery(
+    icon: Icon,
+    query: String,
+    searchIndex: Map<Int, String>? = null,
+): Boolean {
+    val trimmed = query.trim().lowercase(Locale.ROOT)
+    if (trimmed.isEmpty()) return true
+    val tokens = trimmed.split(' ').filter { it.isNotEmpty() }
+    val haystack = searchIndex?.get(icon.resId) ?: run {
+        val drawableName = getIconDrawableName(icon).orEmpty()
+        val mapped = if (drawableName.isNotEmpty()) IconNameMapping.get(this)[drawableName].orEmpty() else ""
+        "${icon.name} $drawableName $mapped".lowercase(Locale.ROOT)
+    }
+    return tokens.all { token -> haystack.contains(token) }
+}
+
+private object DrawableEntryNameCache {
+    private val lock = Any()
+    private var cachedPkg: String? = null
+    private val cache = HashMap<Int, String>()
+
+    fun get(context: Context, resId: Int): String? {
+        if (resId == 0) return null
+        val pkg = context.packageName
+        synchronized(lock) {
+            if (cachedPkg != pkg) {
+                cachedPkg = pkg
+                cache.clear()
+            }
+            cache[resId]?.let { return it.ifEmpty { null } }
+        }
+        val entry = try {
+            context.resources.getResourceEntryName(resId)
+        } catch (_: Exception) {
+            ""
+        }
+        synchronized(lock) {
+            if (cachedPkg == pkg) {
+                cache[resId] = entry
+            }
+        }
+        return entry.ifEmpty { null }
+    }
+}
+
 private object IconNameMapping {
+
+    private data class CacheEntry(
+        val packageName: String,
+        val localeTag: String,
+        val map: Map<String, String>,
+    )
 
     private val lock = Any()
 
     @Volatile
-    private var cachedPackageName: String? = null
-
-    @Volatile
-    private var cachedLocaleTag: String? = null
-
-    @Volatile
-    private var cachedMap: Map<String, String>? = null
+    private var cached: CacheEntry? = null
 
     fun get(context: Context): Map<String, String> {
         val pkg = context.packageName
         val localeTag = context.getPrimaryLocaleTag()
-        val current = cachedMap
-        if (current != null && cachedPackageName == pkg && cachedLocaleTag == localeTag) return current
+        val current = cached
+        if (current != null && current.packageName == pkg && current.localeTag == localeTag) {
+            return current.map
+        }
 
         synchronized(lock) {
-            val second = cachedMap
-            if (second != null && cachedPackageName == pkg && cachedLocaleTag == localeTag) return second
+            val second = cached
+            if (second != null && second.packageName == pkg && second.localeTag == localeTag) {
+                return second.map
+            }
 
             val loaded = load(context)
-            cachedPackageName = pkg
-            cachedLocaleTag = localeTag
-            cachedMap = loaded
+            cached = CacheEntry(pkg, localeTag, loaded)
             return loaded
         }
     }
 
     private fun load(context: Context): Map<String, String> {
-        val xmlId = run {
-            val res = context.resources
-            val name = "appname"
-            val type = "xml"
-
-            val appId = try {
-                res.getIdentifier(name, type, context.packageName)
-            } catch (_: Exception) {
-                0
-            }
-            if (appId != 0) return@run appId
-
-            val libPkg = try {
-                dev.jahir.blueprint.R::class.java.`package`?.name
-            } catch (_: Exception) {
-                null
-            }
-
-            try {
-                res.getIdentifier(name, type, libPkg)
-            } catch (_: Exception) {
-                0
-            }
-        }
-        if (xmlId == 0) return emptyMap()
-
         val result = HashMap<String, String>()
         val parser = try {
-            context.resources.getXml(xmlId)
+            context.resources.getXml(R.xml.appname)
         } catch (_: Exception) {
             null
         } ?: return emptyMap()
@@ -123,104 +228,47 @@ private object IconNameMapping {
     }
 }
 
-private fun Context.getPrimaryLocaleTag(): String {
-    return try {
-        val locale: Locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            resources.configuration.locales[0]
-        } else {
-            @Suppress("DEPRECATION")
-            resources.configuration.locale ?: Locale.getDefault()
+private fun Context.getPrimaryLocaleTag(): String =
+    (resources.configuration.locales[0] ?: Locale.getDefault()).toLanguageTag()
+
+private fun Context.installedAppLabel(drawableName: String): String? {
+    val pm = packageManager
+    val mappedComponents = AppFilterPackages.getComponents(this)[drawableName].orEmpty()
+    val parsed = mappedComponents.mapNotNull { parseComponentName(it) }
+
+    // Prefer an active launcher entry first (using implicit per-package launcher queries so
+    // ACTION_MAIN / CATEGORY_LAUNCHER filters are genuinely checked) so multi-entry apps resolve
+    // to the exact desktop entry label rather than an internal or application-wide label.
+    val launcherEntriesByPkg = HashMap<String, Map<String, android.content.pm.ResolveInfo>>()
+    for (cn in parsed) {
+        val entries = launcherEntriesByPkg.getOrPut(cn.packageName) {
+            runCatching {
+                val intent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setPackage(cn.packageName)
+                pm.queryIntentActivitiesCompat(intent, 0)
+                    .mapNotNull { ri -> ri.activityInfo?.name?.let { it to ri } }
+                    .toMap()
+            }.getOrDefault(emptyMap())
         }
-        locale.toLanguageTag()
-    } catch (_: Exception) {
-        Locale.getDefault().toLanguageTag()
+        val ri = entries[cn.className] ?: continue
+        val label = runCatching { ri.loadLabel(pm).toString() }.getOrNull()
+        if (!label.isNullOrBlank()) return label
     }
-}
-
-private object IconAppLabelMapping {
-
-    private val lock = Any()
-
-    @Volatile
-    private var cachedPackageName: String? = null
-
-    @Volatile
-    private var cachedMap: Map<String, List<String>>? = null
-
-    fun getInstalledAppLabel(context: Context, drawableName: String): String? {
-        val packages = get(context)[drawableName].orEmpty()
-        if (packages.isEmpty()) return null
-
-        val pm = context.packageManager
-        for (pkg in packages) {
-            try {
-                val info = pm.getApplicationInfo(pkg, 0)
-                val label = pm.getApplicationLabel(info)?.toString().orEmpty()
-                if (label.isNotBlank()) return label
-            } catch (_: Exception) {
-            }
-        }
-        return null
-    }
-
-    private fun get(context: Context): Map<String, List<String>> {
-        val pkg = context.packageName
-        val current = cachedMap
-        if (current != null && cachedPackageName == pkg) return current
-
-        synchronized(lock) {
-            val second = cachedMap
-            if (second != null && cachedPackageName == pkg) return second
-
-            val loaded = load(context)
-            cachedPackageName = pkg
-            cachedMap = loaded
-            return loaded
-        }
-    }
-
-    private fun load(context: Context): Map<String, List<String>> {
-        val result = HashMap<String, MutableSet<String>>()
-
-        val parser = try {
-            context.resources.getXml(R.xml.appfilter)
-        } catch (_: Exception) {
-            null
-        } ?: return emptyMap()
-
+    for (cn in parsed) {
         try {
-            var event: Int? = parser.eventType
-            while (event != null && event != XmlPullParser.END_DOCUMENT) {
-                if (event == XmlPullParser.START_TAG && parser.name == "item") {
-                    val drawable = parser.getAttributeValue("drawable")?.trim().orEmpty()
-                    val component = parser.getAttributeValue("component")?.trim().orEmpty()
-                    val pkg = component.toPackageName()
-                    if (drawable.isNotBlank() && !pkg.isNullOrBlank()) {
-                        val set = result.getOrPut(drawable) { LinkedHashSet() }
-                        set.add(pkg)
-                    }
-                }
-                event = parser.nextOrNull()
-            }
+            val label = pm.getActivityInfoCompat(cn, 0).loadLabel(pm).toString()
+            if (label.isNotBlank()) return label
         } catch (_: Exception) {
-            return emptyMap()
-        } finally {
-            try {
-                parser.close()
-            } catch (_: Exception) {
-            }
         }
-
-        return result.mapValues { (_, set) -> set.toList().sorted() }
     }
-}
-
-private fun String.toPackageName(): String? {
-    if (isBlank()) return null
-
-    // Typical icon pack format: ComponentInfo{com.foo/.MainActivity}
-    val insideBraces = substringAfter('{', this).substringBefore('}', this)
-    val candidate = if (insideBraces.isNotBlank()) insideBraces else this
-    val pkg = candidate.substringBefore('/').substringBefore(' ')
-    return pkg.trim().ifBlank { null }
+    for (pkg in AppFilterPackages.get(this)[drawableName].orEmpty()) {
+        try {
+            val label = pm.getApplicationLabel(pm.getApplicationInfoCompat(pkg, 0)).toString()
+            if (label.isNotBlank()) return label
+        } catch (_: Exception) {
+            // Another mapped package may be installed or visible.
+        }
+    }
+    return null
 }

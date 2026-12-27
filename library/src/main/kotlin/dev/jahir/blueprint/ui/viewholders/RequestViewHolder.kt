@@ -18,11 +18,13 @@ class RequestViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
     private val iconView: AppCompatImageView? by itemView.findView(R.id.icon)
     private val checkboxView: AppCompatCheckBox? by itemView.findView(R.id.checkbox)
     private val textView: TextView? by itemView.findView(R.id.name)
+    private val subtitleView: TextView? by itemView.findView(R.id.component_name)
 
     fun bind(
         requestApp: RequestApp?,
         checked: Boolean,
-        onCheckChange: ((requestApp: RequestApp, checked: Boolean) -> Unit)? = null
+        onCheckChange: ((requestApp: RequestApp, checked: Boolean) -> Unit)? = null,
+        subtitle: String? = null
     ) {
         iconView?.setImageDrawable(requestApp?.icon)
         checkboxView?.setOnCheckedChangeListener(null)
@@ -36,6 +38,15 @@ class RequestViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             )
         textView?.text = requestApp?.name
         textView?.setTextColor(color)
+        subtitleView?.let { view ->
+            if (subtitle.isNullOrBlank()) {
+                view.text = null
+                view.visibility = View.GONE
+            } else {
+                view.text = subtitle
+                view.visibility = View.VISIBLE
+            }
+        }
         cardView?.isCheckable = true
         cardView?.isClickable = true
         cardView?.isEnabled = true

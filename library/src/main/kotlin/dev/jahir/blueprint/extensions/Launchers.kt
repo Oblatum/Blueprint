@@ -34,6 +34,7 @@ fun Context.executeLauncherIntent(launcher: Launcher?) {
         Launcher.GO -> executeGoLauncherIntent()
         Launcher.HOLO -> executeHoloLauncherIntent()
         Launcher.HOLO_ICS -> executeHoloLauncherICSIntent()
+        Launcher.HYPERCHANGER -> executeHyperChangerIntent()
         Launcher.LG_HOME -> executeLgHomeLauncherIntent()
         Launcher.LAWNCHAIR -> executeLawnchairIntent()
         Launcher.LINEAGE_OS -> executeLineageOSThemeEngineIntent()
@@ -71,7 +72,7 @@ internal fun Context.showLauncherNotInstalledDialog(launcher: Launcher) {
             title(launcher.appName)
             message(getString(R.string.lni_content, launcher.appName))
             positiveButton(android.R.string.ok) {
-                openLink(PLAY_STORE_LINK_PREFIX + launcher.packageNames[0])
+                openLink(launcher.downloadUrl(PLAY_STORE_LINK_PREFIX))
             }
             negativeButton(android.R.string.cancel)
         }.show()
@@ -106,7 +107,15 @@ private fun Context.attemptApply(
     fallbackIntent: (() -> Intent?)? = null,
     intent: (() -> Intent?)? = null
 ) {
-    val started = listOfNotNull(intent, fallbackIntent).any { buildIntent ->
+    attemptApplySequence(launcher, customContent, listOfNotNull(intent, fallbackIntent))
+}
+
+private fun Context.attemptApplySequence(
+    launcher: Launcher?,
+    customContent: String? = null,
+    builders: List<() -> Intent?>
+) {
+    val started = builders.any { buildIntent ->
         try {
             buildIntent()?.let { startActivity(it) } != null
         } catch (_: Exception) {
@@ -200,6 +209,40 @@ private fun Context.executeHoloLauncherICSIntent() {
             )
         }
     }
+}
+
+private fun Context.executeHyperChangerIntent() {
+    val pkg = "btm.m.os4.systemuihook"
+    val mainActivity = "btm.m.os4.systemuihook.MainActivity"
+    fun Intent.attachHyperChangerExtras(): Intent = apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        putExtra("packageName", packageName)
+        putExtra("target_page", "DESKTOP_CUSTOM_ICON_PACKS")
+    }
+    attemptApplySequence(
+        Launcher.HYPERCHANGER,
+        builders = listOf(
+            // Preferred agreed protocol for HyperChanger builds supporting direct icon-pack jump
+            {
+                Intent("btm.m.os4.systemuihook.APPLY_ICON_PACK").apply {
+                    component = ComponentName(pkg, mainActivity)
+                    attachHyperChangerExtras()
+                }
+            },
+            // Fallback for Android 15+ Safer Intents when HyperChanger <= v1.2.4 lacks APPLY_ICON_PACK filter
+            {
+                packageManager.getLaunchIntentForPackage(pkg)?.attachHyperChangerExtras()
+            },
+            // Fallback when HyperChanger's desktop icon (.LauncherActivity) is hidden: matches MainActivity's MODULE_SETTINGS filter
+            {
+                Intent(Intent.ACTION_MAIN).apply {
+                    component = ComponentName(pkg, mainActivity)
+                    addCategory("de.robv.android.xposed.category.MODULE_SETTINGS")
+                    attachHyperChangerExtras()
+                }
+            }
+        )
+    )
 }
 
 private fun Context.executeLgHomeLauncherIntent() {
@@ -390,15 +433,18 @@ private fun Context.executeMotoLauncherIntent() {
     }
 }
 
-internal val Context.defaultLauncher: Launcher?
-    get() = try {
+internal fun Context.resolveDefaultLauncher(launchers: List<Pair<Launcher, Boolean>>): Launcher? =
+    try {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val resolveInfo =
             packageManager.resolveActivityCompat(intent, PackageManager.MATCH_DEFAULT_ONLY)
         val launcherPackage = resolveInfo?.activityInfo?.packageName
-        Launcher.getSupportedLaunchers(this)
+        launchers
             .filter { it.first.isActuallySupported }
             .firstOrNull { it.first.hasPackage(launcherPackage.orEmpty()) }?.first
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         null
     }
+
+internal val Context.defaultLauncher: Launcher?
+    get() = resolveDefaultLauncher(Launcher.getSupportedLaunchers(this))

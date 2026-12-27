@@ -4,17 +4,18 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.View
 import androidx.annotation.IdRes
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import com.fondesa.kpermissions.PermissionStatus
 import com.fondesa.kpermissions.extension.permissionsBuilder
 import com.google.android.material.snackbar.Snackbar
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.listeners.HomeItemsListener
+import dev.jahir.blueprint.data.models.AdaptationCoverage
 import dev.jahir.blueprint.data.models.Counter
 import dev.jahir.blueprint.data.models.HomeItem
 import dev.jahir.blueprint.data.models.Icon
@@ -22,13 +23,13 @@ import dev.jahir.blueprint.data.models.IconsCounter
 import dev.jahir.blueprint.data.models.KustomCounter
 import dev.jahir.blueprint.data.models.WallpapersCounter
 import dev.jahir.blueprint.extensions.defaultLauncher
+import dev.jahir.blueprint.extensions.resolveDesktopPreviewWallpaper
 import dev.jahir.blueprint.ui.activities.BlueprintActivity
 import dev.jahir.blueprint.ui.activities.BlueprintKuperActivity
 import dev.jahir.blueprint.ui.adapters.HomeAdapter
 import dev.jahir.blueprint.ui.decorations.HomeGridSpacingItemDecoration
 import dev.jahir.frames.data.listeners.BasePermissionRequestListener
 import dev.jahir.frames.extensions.context.boolean
-import dev.jahir.frames.extensions.context.drawable
 import dev.jahir.frames.extensions.context.getAppName
 import dev.jahir.frames.extensions.context.integer
 import dev.jahir.frames.extensions.context.openLink
@@ -43,29 +44,12 @@ import dev.jahir.frames.ui.activities.base.BaseLicenseCheckerActivity.Companion.
 import dev.jahir.frames.ui.activities.base.BasePermissionsRequestActivity
 import dev.jahir.frames.ui.activities.base.BaseSystemUIVisibilityActivity
 import dev.jahir.frames.ui.widgets.StatefulRecyclerView
-import dev.jahir.kuper.extensions.userWallpaper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @SuppressLint("MissingPermission")
 class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
-
-    private val wallpaper: Drawable?
-        get() = activity?.userWallpaper
-
-    private val staticWallpaper: Drawable?
-        get() = activity?.let {
-            try {
-                it.drawable(it.string(R.string.static_icons_preview_picture))
-            } catch (e: Exception) {
-                null
-            }
-        }
-
-    private val rightWallpaper: Drawable?
-        get() = activity?.let {
-            if (it.boolean(R.bool.static_icons_preview_picture_by_default))
-                staticWallpaper ?: wallpaper
-            else wallpaper ?: staticWallpaper
-        }
 
     private val adapter: HomeAdapter by lazy {
         HomeAdapter(
@@ -97,7 +81,7 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
                 addListener(object : BasePermissionRequestListener {
                     override fun onPermissionsGranted(result: List<PermissionStatus>) {
                         super.onPermissionsGranted(result)
-                        adapter.wallpaper = wallpaper
+                        loadWallpaperAsync()
                     }
 
                     override fun onPermissionsShouldShowRationale(result: List<PermissionStatus>) {
@@ -140,13 +124,26 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
         recyclerView?.layoutManager = layoutManager
 
         adapter.setLayoutManager(layoutManager)
-        adapter.wallpaper = rightWallpaper
+        loadWallpaperAsync()
         adapter.actionsStyle = context?.integer(R.integer.home_actions_style, 1) ?: 1
         adapter.showOverview = context?.boolean(R.bool.show_overview, true) == true
+        adapter.showCoverage = context?.boolean(R.bool.show_device_coverage, true) == true
         adapter.showMenu = context?.boolean(R.bool.show_menu_in_home_page, false) == true
         recyclerView?.adapter = adapter
         recyclerView?.addItemDecoration(HomeGridSpacingItemDecoration(columnsCount, 8.dpToPx))
         (activity as? BlueprintActivity)?.repostCounters()
+    }
+
+    override fun onDestroyView() {
+        recyclerView?.adapter = null
+        recyclerView?.layoutManager = null
+        adapter.setLayoutManager(null)
+        recyclerView = null
+        super.onDestroyView()
+    }
+
+    internal fun scrollToTopSmoothly() {
+        recyclerView?.smoothScrollToTopSmart(jumpThreshold = 14, jumpAnchor = 8)
     }
 
     internal fun setupContentBottomOffset(view: View? = null) {
@@ -176,8 +173,19 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
         setupContentBottomOffset()
     }
 
+    private fun loadWallpaperAsync() {
+        val appCtx = context?.applicationContext ?: return
+        if (view == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                runCatching { appCtx.resolveDesktopPreviewWallpaper() }.getOrNull()
+            }
+            adapter.wallpaper = resolved
+        }
+    }
+
     internal fun updateWallpaper() {
-        adapter.wallpaper = rightWallpaper
+        loadWallpaperAsync()
         setupContentBottomOffset()
     }
 
@@ -194,6 +202,16 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
     internal fun updateKustomCount(count: Int) {
         adapter.kustomCount = count
         setupContentBottomOffset()
+    }
+
+    internal fun updateAdaptationCoverage(coverage: AdaptationCoverage) {
+        adapter.adaptationCoverage = coverage
+        setupContentBottomOffset()
+    }
+
+    override fun onCoverageClicked() {
+        super.onCoverageClicked()
+        (activity as? BlueprintActivity)?.selectNavigationItem(R.id.request)
     }
 
     override fun onIconsPreviewClicked() {

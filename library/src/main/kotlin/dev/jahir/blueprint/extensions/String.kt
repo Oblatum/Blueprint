@@ -13,9 +13,10 @@ internal fun String.clean() =
         .replace("\\p{Z}".toRegex(), "_").trim()
 
 internal fun String.safeDrawableName(): String {
+    if (isEmpty()) return ""
     val text = if (Character.isDigit(get(0))) ("a_$this") else this
     val normalized = Normalizer.normalize(text, Normalizer.Form.NFKD)
-    val withoutAccents = normalized.replace("[\\p{InCombiningDiacriticalMarks}]", "")
+    val withoutAccents = normalized.replace("[\\p{InCombiningDiacriticalMarks}]".toRegex(), "")
     return withoutAccents.clean().lower().replace(" ", "_")
 }
 

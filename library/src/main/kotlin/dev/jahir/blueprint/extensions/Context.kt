@@ -2,8 +2,10 @@ package dev.jahir.blueprint.extensions
 
 import android.annotation.SuppressLint
 import android.app.UiModeManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import dev.jahir.blueprint.R
@@ -34,28 +36,73 @@ fun Context.isRunningOnTv(): Boolean {
 
 // Use the device locale for app labels without changing this app's language.
 @SuppressLint("AppBundleLocaleChanges")
+private fun Context.resolveLocalizedString(packageName: String, labelRes: Int): String? {
+    if (labelRes == 0) return null
+    return try {
+        val res = packageManager.getResourcesForApplication(packageName)
+        val altCntxt = createPackageContext(packageName, Context.CONTEXT_IGNORE_SECURITY)
+        altCntxt.createConfigurationContext(res.configuration)
+            .getString(labelRes)
+            .takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * Resolves the localized label of a specific launcher entry (activity or activity-alias) in the
+ * device locale, preserving distinct names for multi-entry apps (e.g. Phone vs Contacts) before
+ * falling back to the application label.
+ */
+internal fun Context.getLocalizedEntryName(ri: ResolveInfo, defaultName: String): String {
+    val pkg = ri.activityInfo.packageName
+    val entryFallback = defaultName.takeIf { it.isNotBlank() && it != pkg }
+
+    ri.nonLocalizedLabel?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+    if (ri.labelRes != 0) {
+        val resPkg = ri.resolvePackageName?.takeIf { it.isNotBlank() } ?: pkg
+        resolveLocalizedString(resPkg, ri.labelRes)?.let { return it }
+        entryFallback?.let { return it }
+    }
+
+    ri.activityInfo.nonLocalizedLabel?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+    if (ri.activityInfo.labelRes != 0) {
+        resolveLocalizedString(pkg, ri.activityInfo.labelRes)?.let { return it }
+        entryFallback?.let { return it }
+    }
+
+    val targetActivity = ri.activityInfo.targetActivity?.takeIf { it.isNotBlank() }
+    if (targetActivity != null) {
+        val targetClass = if (targetActivity.startsWith(".")) "$pkg$targetActivity" else targetActivity
+        val targetInfo = runCatching {
+            packageManager.getActivityInfoCompat(ComponentName(pkg, targetClass), 0)
+        }.getOrNull()
+        targetInfo?.nonLocalizedLabel?.toString()?.takeIf { it.isNotBlank() }?.let { return it }
+        if (targetInfo != null && targetInfo.labelRes != 0) {
+            resolveLocalizedString(pkg, targetInfo.labelRes)?.let { return it }
+            entryFallback?.let { return it }
+        }
+    }
+
+    return getLocalizedName(pkg, defaultName)
+}
+
+// Use the device locale for app labels without changing this app's language.
+@SuppressLint("AppBundleLocaleChanges")
 internal fun Context.getLocalizedName(packageName: String, defaultName: String): String {
     var appName: String? = null
     try {
         val appInfo = packageManager.getApplicationInfoCompat(
             packageName, android.content.pm.PackageManager.GET_META_DATA
         )
-        try {
-            val res = packageManager.getResourcesForApplication(packageName)
-            val altCntxt =
-                createPackageContext(packageName, Context.CONTEXT_IGNORE_SECURITY)
-            val configuration = res.configuration
-            appName =
-                altCntxt.createConfigurationContext(configuration).getString(appInfo.labelRes)
-        } catch (_: Exception) {
-        }
+        appName = resolveLocalizedString(packageName, appInfo.labelRes)
         if (appName == null) appName = packageManager.getApplicationLabel(appInfo).toString()
     } catch (_: Exception) {
     }
     return appName ?: defaultName
 }
 
-internal fun Context.millisToText(millis: Long): String =
+fun Context.millisToText(millis: Long): String =
     when {
         TimeUnit.MILLISECONDS.toSeconds(millis) < 60 ->
             (TimeUnit.MILLISECONDS.toSeconds(millis)

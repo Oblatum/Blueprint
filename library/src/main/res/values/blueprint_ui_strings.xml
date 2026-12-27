@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adaptation_coverage_title">Device coverage</string>
+    <string name="adaptation_coverage_summary">%1$d adapted · %2$d apps total</string>
+    <string name="adaptation_coverage_missing">%1$d unadapted</string>
+    <string name="adaptation_coverage_all_done">All adapted</string>
+
+    <string name="icon_library_count_unit">%1$s icons</string>
+    <string name="icon_library_category_count">%1$d categories</string>
+    <string name="icon_library_seg_item">%1$s %2$d</string>
+
+    <string name="icon_preview_themed_label">Icon pack</string>
+    <string name="icon_preview_original_label">Original</string>
+    <string name="icon_stage_light">Light</string>
+    <string name="icon_stage_dark">Dark</string>
+    <string name="icon_stage_wallpaper">Wallpaper</string>
+    <string name="icon_status_installed">Installed</string>
+    <string name="icon_action_open_app">Open app</string>
+    <string name="icon_action_view_store">View in store</string>
+    <string name="icon_action_go_to_store">View in App Store</string>
+
+    <string name="icon_cat_all">All</string>
+    <string name="icon_cat_recent">New &amp; Updated</string>
+    <string name="icon_cat_system">System</string>
+    <string name="icon_cat_system_all">All System</string>
+    <string name="icon_cat_basic">Basic</string>
+    <string name="icon_cat_xiaomi">Xiaomi</string>
+    <string name="icon_cat_samsung">Samsung</string>
+    <string name="icon_cat_huawei">Huawei</string>
+    <string name="icon_cat_oneplus">OnePlus</string>
+    <string name="icon_cat_other_systems">Other</string>
+    <string name="icon_cat_dynamic">Dynamic</string>
+    <string name="icon_cat_social">Social</string>
+    <string name="icon_cat_media">Media</string>
+    <string name="icon_cat_tools">Tools</string>
+    <string name="icon_cat_geek">Geek &amp; Dev</string>
+    <string name="icon_cat_life">Life</string>
+    <string name="icon_cat_finance">Finance</string>
+    <string name="icon_cat_reading">Reading</string>
+    <string name="icon_cat_games">Games</string>
+    <string name="icon_cat_icon_packs">Icon Packs</string>
+    <string name="icon_cat_other">Other</string>
+    <string name="changelog_added_count">New %1$d</string>
+    <string name="changelog_updated_count">Updated %1$d</string>
+    <string name="changelog_all_count">All %1$d</string>
+    <string name="changelog_view_icons">View all %1$d icons</string>
+    <string name="changelog_view_full">Full changelog</string>
+    <string name="changelog_empty">No changelog entries yet</string>
+
+    <string name="apply_now">Apply now</string>
+    <string name="apply_action_short">Apply</string>
+    <string name="apply_get_action">Get</string>
+    <string name="apply_badge_current_launcher">Current launcher</string>
+    <string name="apply_badge_system_module">Installed · System module</string>
+    <string name="apply_badge_installed">Installed</string>
+    <string name="apply_badge_planned">Planned</string>
+    <string name="apply_badge_coming_soon">Stay tuned</string>
+    <string name="apply_desc_coverage_replace">Replaces %1$d app icons on this device (%2$d%%)</string>
+    <string name="apply_desc_hyperchanger">Apply %1$s via desktop icon customization</string>
+    <string name="apply_desc_gip">Apply %1$s system-wide via Xposed</string>
+    <string name="apply_desc_launcher">Apply %1$s directly to this launcher</string>
+    <string name="apply_desc_unsupported">This launcher does not support icon packs</string>
+    <string name="apply_empty_hero_title">No supported launcher detected</string>
+    <string name="apply_empty_hero_desc">Use a system module below or install a supported third-party launcher</string>
+    <string name="apply_section_other_installed">Other installed</string>
+    <string name="apply_section_theme_stores">System theme stores</string>
+    <string name="apply_section_system_modules">System icon modules</string>
+    <string name="apply_section_third_party">Third-party launchers</string>
+    <string name="apply_theme_xiaomi">Xiaomi Themes</string>
+    <string name="apply_theme_xiaomi_sub">HyperOS / MIUI official theme store</string>
+    <string name="apply_theme_oppo">OPPO Theme Store</string>
+    <string name="apply_theme_oppo_sub">ColorOS / OnePlus / realme theme store</string>
+    <string name="apply_theme_huawei">Huawei Themes</string>
+    <string name="apply_theme_huawei_sub">HarmonyOS / MagicOS theme store</string>
+    <string name="apply_planned_toast">%1$s integration is planned — stay tuned</string>
+    <string name="apply_coming_soon_toast">%1$s is not available yet — stay tuned</string>
+    <string name="apply_module_hyperchanger_sub">HyperOS desktop icon customizer</string>
+    <string name="apply_module_gip_sub">System-wide global icon pack module</string>
+
+    <string name="request_pending_title">%1$d unadapted apps</string>
+    <string name="request_coverage_covered">%1$d%% covered</string>
+    <string name="request_selected_coverage">%1$d / %2$d selected · %3$d%% covered</string>
+    <string name="request_pending_coverage">%1$d unadapted · %2$d%% covered</string>
+    <string name="scroll_to_top">Back to top</string>
+</resources>

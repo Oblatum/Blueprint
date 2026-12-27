@@ -20,7 +20,7 @@ import dev.jahir.frames.extensions.views.tint
 import dev.jahir.frames.ui.activities.base.BaseSearchableActivity
 
 @Suppress("RemoveExplicitTypeArguments")
-class HelpActivity : BaseSearchableActivity<Preferences>() {
+open class HelpActivity : BaseSearchableActivity<Preferences>() {
 
     private val adapter: HelpAdapter by lazy { HelpAdapter() }
 

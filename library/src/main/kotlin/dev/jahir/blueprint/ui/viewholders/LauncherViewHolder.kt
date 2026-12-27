@@ -8,15 +8,18 @@ import androidx.recyclerview.widget.RecyclerView
 import coil3.asDrawable
 import coil3.load
 import coil3.request.target
+import com.google.android.material.card.MaterialCardView
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.models.Launcher
 import dev.jahir.blueprint.extensions.bnwFilter
 import dev.jahir.blueprint.extensions.withMaxAlpha
+import dev.jahir.blueprint.ui.BlueprintMaterialTheme
 import dev.jahir.frames.extensions.context.resolveColor
 import dev.jahir.frames.extensions.views.context
 import dev.jahir.frames.extensions.views.findView
 
 class LauncherViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+    private val cardView: MaterialCardView? by itemView.findView(R.id.launcher_card)
     private val iconView: AppCompatImageView? by itemView.findView(R.id.icon)
     private val nameView: TextView? by itemView.findView(R.id.name)
 
@@ -25,6 +28,10 @@ class LauncherViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         onClick: ((launcher: Launcher, installed: Boolean) -> Unit)? = null
     ) {
         val (launcher, isInstalled) = pair
+        cardView?.setCardBackgroundColor(
+            if (isInstalled) BlueprintMaterialTheme.surfaceContainer(context)
+            else BlueprintMaterialTheme.surfaceContainerLow(context)
+        )
         nameView?.text = launcher.cleanAppName
         nameView?.setTextColor(
             context.resolveColor(
@@ -39,6 +46,6 @@ class LauncherViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
                 iconView?.alpha = if (isInstalled) 1.0F else 0.8F
             }
         }
-        itemView.setOnClickListener { onClick?.invoke(launcher, isInstalled) }
+        (cardView ?: itemView).setOnClickListener { onClick?.invoke(launcher, isInstalled) }
     }
 }

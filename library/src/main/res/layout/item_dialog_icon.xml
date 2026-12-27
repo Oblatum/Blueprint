@@ -1,37 +1,383 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:clickable="false"
-    android:orientation="vertical">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:overScrollMode="never">
 
     <LinearLayout
+        android:id="@+id/icon_sheet_root"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
-        android:layout_marginTop="40dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="20dp"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingBottom="20dp">
 
-        <dev.jahir.kuper.ui.widgets.SquaredImageView
-            android:id="@+id/icon"
-            android:layout_width="105dp"
-            android:layout_height="105dp"
-            android:clickable="false"
-            tools:ignore="ContentDescription,PrivateResource" />
+        <!-- Material 3 Bottom Sheet Drag Handle -->
+        <View
+            android:id="@+id/icon_sheet_drag_handle"
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="10dp" />
 
-        <dev.jahir.kuper.ui.widgets.SquaredImageView
-            android:id="@+id/app_icon"
-            android:layout_width="105dp"
-            android:layout_height="105dp"
-            android:layout_marginStart="16dp"
-            android:clickable="false"
+        <!-- Clean Top Header: Bold Title + Quiet Category/Installed Subtitle + Circular Close Button -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="22dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="14dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/icon_preview_title"
+                    style="@style/TextStyle.Frames.Headline6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    tools:text="微信" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/icon_preview_subtitle"
+                    style="@style/TextStyle.Frames.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    tools:text="社交 · 已安装"
+                    tools:visibility="visible" />
+
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/icon_preview_close"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:clickable="true"
+                android:contentDescription="@string/close"
+                android:focusable="true">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/icon_preview_close_icon"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    app:srcCompat="@drawable/ic_m3_close"
+                    tools:ignore="ContentDescription" />
+
+            </FrameLayout>
+
+        </LinearLayout>
+
+        <!-- Unclipped 3D Stage Container -->
+        <FrameLayout
+            android:id="@+id/icon_stage_slot"
+            android:layout_width="match_parent"
+            android:layout_height="220dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <!-- Soft stage drop shadow shifting gently opposite to tilt -->
+            <View
+                android:id="@+id/icon_stage_shadow"
+                android:layout_width="match_parent"
+                android:layout_height="208dp"
+                android:layout_gravity="center"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp" />
+
+            <!-- Material 3 large-rounded 24dp stage card with subtle 3D parallax -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/icon_preview_stage"
+                android:layout_width="match_parent"
+                android:layout_height="208dp"
+                android:layout_gravity="center"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="1dp">
+
+                <FrameLayout
+                    android:id="@+id/icon_stage_surface"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <androidx.appcompat.widget.AppCompatImageView
+                        android:id="@+id/icon_stage_wallpaper"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:scaleX="1.06"
+                        android:scaleY="1.06"
+                        android:visibility="gone"
+                        tools:ignore="ContentDescription" />
+
+                    <!-- Interactive Logo Layer (Pinch-Zoom + Pan + Floating Parallax) -->
+                    <FrameLayout
+                        android:id="@+id/icon_transform_layer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:clipChildren="false">
+
+                        <androidx.appcompat.widget.AppCompatImageView
+                            android:id="@+id/icon_cast_shadow"
+                            android:layout_width="148dp"
+                            android:layout_height="148dp"
+                            android:layout_gravity="center"
+                            android:alpha="0.28"
+                            android:scaleType="fitCenter"
+                            android:visibility="gone"
+                            tools:ignore="ContentDescription" />
+
+                        <androidx.appcompat.widget.AppCompatImageView
+                            android:id="@+id/icon"
+                            android:layout_width="108dp"
+                            android:layout_height="108dp"
+                            android:layout_gravity="center"
+                            android:clickable="false"
+                            android:scaleType="fitCenter"
+                            tools:ignore="ContentDescription" />
+
+                        <!-- Kept for backward ID compatibility -->
+                        <androidx.appcompat.widget.AppCompatImageView
+                            android:id="@+id/app_icon"
+                            android:layout_width="108dp"
+                            android:layout_height="108dp"
+                            android:layout_gravity="center"
+                            android:clickable="false"
+                            android:scaleType="fitCenter"
+                            android:visibility="gone"
+                            tools:ignore="ContentDescription" />
+
+                    </FrameLayout>
+
+                    <!-- Minimal Translucent Zoom Reset Pill (only visible when zoomed; tap resets) -->
+                    <com.google.android.material.textview.MaterialTextView
+                        android:id="@+id/icon_zoom_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|start"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:paddingStart="11dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="11dp"
+                        android:paddingBottom="5dp"
+                        android:textColor="@android:color/white"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        tools:text="2.0×"
+                        tools:visibility="visible" />
+
+                    <!-- Compact Translucent Backdrop Cycle Pill (Wallpaper / Light / Dark) -->
+                    <LinearLayout
+                        android:id="@+id/icon_stage_bg_cycle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="bottom|end"
+                        android:layout_marginEnd="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="10dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="11dp"
+                        android:paddingBottom="5dp">
+
+                        <View
+                            android:id="@+id/icon_stage_bg_swatch"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp" />
+
+                        <com.google.android.material.textview.MaterialTextView
+                            android:id="@+id/icon_stage_bg_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:maxLines="1"
+                            android:text="@string/icon_stage_wallpaper"
+                            android:textColor="@android:color/white"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                    </LinearLayout>
+
+                </FrameLayout>
+
+            </com.google.android.material.card.MaterialCardView>
+
+        </FrameLayout>
+
+        <!-- Clean Centered Material 3 Pill Segmented Switch ("<AppName> | Original") -->
+        <LinearLayout
+            android:id="@+id/icon_preview_toggle_group"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:minWidth="228dp"
+            android:orientation="horizontal"
+            android:padding="4dp"
             android:visibility="gone"
-            tools:ignore="ContentDescription,PrivateResource" />
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/btn_preview_themed"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/img_preview_themed"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    tools:ignore="ContentDescription" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/txt_preview_themed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/icon_preview_themed_label"
+                    android:textSize="13sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/btn_preview_original"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/img_preview_original"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_marginEnd="6dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    tools:ignore="ContentDescription" />
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/txt_preview_original"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/icon_preview_original_label"
+                    android:textSize="13sp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- Hairline Divider + Full-Width Material 3 Pill Action Buttons -->
+        <View
+            android:id="@+id/icon_action_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="20dp"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="14dp"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <LinearLayout
+            android:id="@+id/icon_action_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_action_secondary"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:text="@string/icon_action_view_store"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:cornerRadius="24dp"
+                app:elevation="0dp"
+                app:strokeWidth="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_action_primary"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:text="@string/icon_action_open_app"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                app:cornerRadius="24dp"
+                app:elevation="0dp"
+                app:strokeWidth="0dp" />
+
+        </LinearLayout>
 
     </LinearLayout>
 
-</LinearLayout>
+</androidx.core.widget.NestedScrollView>

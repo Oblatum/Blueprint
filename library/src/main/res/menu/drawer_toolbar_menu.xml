@@ -24,4 +24,11 @@
         android:title="@string/select_all"
         app:showAsAction="ifRoom" />
 
+    <item
+        android:id="@+id/scan_shortcuts"
+        android:icon="@drawable/ic_scan_shortcuts"
+        android:orderInCategory="350"
+        android:title="@string/scan_shortcuts"
+        app:showAsAction="ifRoom" />
+
 </menu>

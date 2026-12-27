@@ -1,28 +1,108 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,ExtraTranslation">
+    <string name="home">首頁</string>
+    <string name="icons">圖示</string>
+    <string name="request">申請</string>
+    <string name="overview">概要</string>
     <string name="more_apps">更多應用程式</string>
     <string name="useful_links">相關連結</string>
-    <string name="lni_content">%1$s 當前未安裝在您的設備上。\n您想從 google play 商店安裝它嗎？</string>
+    <string name="menu">選單</string>
+    <string name="select_all">全選</string>
+    <string name="scan_shortcuts">掃描桌面捷徑</string>
+    <string name="scanning_shortcuts_dialog">正在掃描桌面捷徑…</string>
+    <string name="scan_shortcuts_added">已發現 %1$s 個未適配的桌面捷徑，已置頂顯示。</string>
+    <string name="scan_shortcuts_all_themed">已掃描到 %1$s 個桌面捷徑，均已適配或已在申請清單中。</string>
+    <string name="scan_shortcuts_none">未發現新的未適配桌面捷徑。</string>
+    <string name="scan_shortcuts_root_unavailable">直接讀取桌面已固定的捷徑需要 Root 權限。你可以改為備援掃描可見的隱藏系統入口。</string>
+    <string name="scan_hidden_entries">掃描隱藏入口</string>
+    <string name="scan_hidden_entries_added">已發現 %1$s 個隱藏系統入口。</string>
+    <string name="scan_hidden_entries_none">未發現新的隱藏系統入口。</string>
+    <string name="shortcut_entry_tag">捷徑</string>
+    <string name="help">說明</string>
+    <string name="x_icons">%1$s 枚圖示</string>
+    <string name="search_icons">搜尋圖示</string>
+    <string name="search_apps">搜尋應用程式</string>
+    <string name="search_launchers">搜尋啟動器</string>
+    <string name="lni_content">「%1$s」尚未安裝。您想要從 Google Play 取得嗎？</string>
     <string name="no_compatible_launcher_title">此啟動器不相容</string>
-    <string name="impossible_open_themes">無法打開主題應用程式</string>
-    <string name="themes_app_not_installed">此設備中未安裝主題應用程式</string>
+    <string name="launcher_icon_packs_not_supported">「%1$s」不支援圖示包。</string>
+    <string name="impossible_open_themes">無法開啟主題應用程式</string>
+    <string name="themes_app_not_installed">此裝置未安裝「主題」應用程式。</string>
     <string name="coming_soon">即將推出</string>
+    <string name="direct_apply_not_supported">%1$s 不支援直接套用圖示，請嘗試於啟動器設定中手動套用 %2$s。</string>
+    <string name="quick_apply">套用到主畫面</string>
+    <string name="request_x_icons">申請 %1$s 枚圖示</string>
+    <string name="request_icon">申請圖示</string>
+    <string name="request_none">申請圖示</string>
     <string name="rate">評價</string>
+    <string name="share">分享</string>
+    <string name="share_text">在 Google Play 上取得 %1$s：%2$s。</string>
+    <string name="send_email">傳送電子郵件</string>
     <string name="send_using">透過以下應用程式傳送：</string>
-    <string name="building_request_dialog">正在生成請求檔..。</string>
-    <string name="request_upload_success_content">請求已成功上載到我們的伺服器。</string>
-    <string name="no_selected_apps_content">您尚未選取要任何需求的應用程式。請選擇幾個應用程式, 然後再次點擊此按鈕。</string>
-    <string name="requests_upload_error">上傳請求的應用程式到我們的伺服器時出現錯誤。\n原因：%1$s\n 請稍後再試。</string>
-    <string name="apps_limit_dialog">對不起, 您只允許選擇 %1$s 個應用程式來進行請求。</string>
-    <string name="apps_limit_dialog_more">對不起, 您只允許選擇 %1$s 個應用程式來進行請求。</string>
-    <string name="apps_limit_dialog_day">對不起, 您每 %1$s 只能請求一些示。</string>
-    <string name="apps_limit_dialog_day_extra">在 %1$s 後, 您將能夠再次請求圖示。</string>
-    <string name="apps_limit_dialog_day_extra_sec">不到一分鐘後，您將能夠再次請求圖示。</string>
+    <string name="request_in_progress">正在傳送請求</string>
+    <string name="request_in_progress_content">目前已有請求正在傳送中。</string>
+    <string name="building_request_dialog">正在準備請求檔…</string>
+    <string name="request_upload_success_content">請求已傳送。</string>
+    <string name="no_selected_apps">尚未選取應用程式</string>
+    <string name="no_selected_apps_content">請選取要傳送請求的應用程式。</string>
+    <string name="apps_limit_dialog">最多只能選取 %1$s 個應用程式。</string>
+    <string name="apps_limit_dialog_more">最多只能選取 %1$s 個應用程式。</string>
+    <string name="apps_limit_dialog_day">每 %1$s 僅能傳送一次請求。</string>
+    <string name="apps_limit_dialog_day_extra">您可以在 %1$s 後再次傳送請求。</string>
+    <string name="apps_limit_dialog_day_extra_sec">不到一分鐘後即可再次傳送請求。</string>
     <string name="seconds">秒</string>
-    <string name="minutes">分</string>
+    <string name="minutes">分鐘</string>
     <string name="hours">小時</string>
     <string name="days">天</string>
     <string name="weeks">週</string>
     <string name="months">月</string>
-    <string name="templates">模板</string>
+    <string name="icon_shape">圖示形狀</string>
+    <string name="icon_shape_system">跟隨系統設定</string>
+    <string name="icon_shape_circle">圓形</string>
+    <string name="icon_shape_squircle">超橢圓</string>
+    <string name="icon_shape_rounded_square">圓角方形</string>
+    <string name="icon_shape_square">正方形</string>
+    <string name="icon_shape_teardrop">水滴形</string>
+    <string name="requests_upload_error">發生錯誤。錯誤名稱：「%1$s」。</string>
+    <string name="requests_upload_error_unknown">發生錯誤。</string>
+    <string name="icon_request_consent_title">需要您的同意</string>
+    <string name="icon_request_consent_accept">同意</string>
+    <string name="icon_request_consent_deny">拒絕</string>
+    <string name="icon_request_consent">%1$s 會收集已安裝應用程式及裝置資訊（例如螢幕尺寸與 Android 版本），用於設計新圖示並提供最佳體驗。詳情請參閱應用程式設定中的隱私權政策。</string>
+
+    <!-- HELP SECTION -->
+    <string-array name="questions">
+        <item>如何使用此圖示包？</item>
+        <item>如何套用此圖示包？</item>
+        <item>如何檢視所有包含的圖示？</item>
+        <item>如何使用備選圖示替換某個圖示？</item>
+        <item>如何申請新圖示？</item>
+        <item>重新啟動裝置後圖示包失效，並恢復為預設圖示。</item>
+        <item>為什麼圖示在我的裝置上看起來模糊或鋸齒明顯？</item>
+        <item>我在圖示清單中看到某個應用程式的圖示，但它沒有自動套用。</item>
+        <item>為什麼應用程式需要修改或刪除裝置檔案的權限？</item>
+        <item>為什麼應用程式需要完整網路存取權限？</item>
+        <item>為什麼應用程式需要檢視網路連線的權限？</item>
+        <item>為什麼應用程式需要設定桌布的權限？</item>
+        <item>為什麼應用程式需要調整桌布尺寸的權限？</item>
+        <item>為什麼應用程式需要防止裝置休眠的權限？</item>
+    </string-array>
+
+    <string-array name="answers">
+        <item>您需要支援圖示包的啟動器。可在「套用」頁面或 Play 商店的應用程式說明中檢視支援的啟動器清單。</item>
+        <item>依據導覽方式，從左側滑出導覽抽屜前往「套用」頁面，或從底部導覽列選擇「套用」，接著點選您的啟動器。若清單中未列出，請在啟動器設定中手動套用此圖示包。</item>
+        <item>在應用程式首頁點擊「圖示」區塊即可檢視。</item>
+        <item>依據您使用的啟動器，長按圖示並於彈出選單選擇「編輯」，或長按並拖曳至螢幕上方的「編輯」區域即可更換。</item>
+        <item>依據導覽方式，從左側滑出導覽抽屜前往「申請」頁面，或從底部導覽列選擇「申請」。</item>
+        <item>當圖示包被移至 SD 卡時會發生此狀況，請將其移回內部儲存空間。</item>
+        <item>可能是啟動器對高解析度圖示的處理方式有誤，可嘗試將圖示大小調高至 115%–120%，或改用其他啟動器。</item>
+        <item>請透過申請頁傳送該應用程式的圖示適配請求。</item>
+        <item>用於建立圖示請求檔案、儲存桌布，以及設定桌布下載路徑。</item>
+        <item>用於從雲端載入及下載桌布。</item>
+        <item>用於檢查裝置目前是否已連線至網際網路。</item>
+        <item>用於讓您可以直接從應用程式內套用桌布。</item>
+        <item>用於依據裝置螢幕解析度自動調整桌布尺寸。</item>
+        <item>此權限為 Muzei 動態桌布運作所需。</item>
+    </string-array>
+    <string name="templates">範本</string>
 </resources>

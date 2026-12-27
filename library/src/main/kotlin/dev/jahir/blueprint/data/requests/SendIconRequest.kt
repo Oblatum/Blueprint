@@ -17,9 +17,11 @@ import dev.jahir.blueprint.data.requests.RequestStateManager.registerRequestAtte
 import dev.jahir.blueprint.data.requests.apptracker.AppTrackerHandler
 import dev.jahir.blueprint.extensions.EmailBuilder
 import dev.jahir.blueprint.extensions.clean
+import dev.jahir.blueprint.extensions.normalizeShortcutKey
 import dev.jahir.blueprint.extensions.safeDrawableName
 import dev.jahir.blueprint.extensions.saveAll
 import dev.jahir.blueprint.extensions.saveIcon
+import dev.jahir.blueprint.extensions.shortActivityName
 import dev.jahir.blueprint.extensions.zip
 import dev.jahir.frames.extensions.context.getAppName
 import dev.jahir.frames.extensions.context.string
@@ -27,9 +29,15 @@ import dev.jahir.frames.extensions.resources.createIfDidNotExist
 import dev.jahir.frames.extensions.resources.deleteEverything
 import dev.jahir.frames.extensions.resources.getUri
 import dev.jahir.frames.extensions.resources.hasContent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -39,15 +47,22 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.URLConnection
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 object SendIconRequest {
-    private var requestInProgress: Boolean = false
+    private val requestInProgress = AtomicBoolean(false)
     private val httpClient: OkHttpClient by lazy { OkHttpClient() }
 
     /**
@@ -82,18 +97,35 @@ object SendIconRequest {
             .build()
     }
 
-    private fun postToRequestManager(
+    private suspend fun postToRequestManager(
         baseUrl: String,
         apiKey: String,
         apps: String,
         archive: MultipartBody.Part
     ): RequestManagerResponse {
         val request = buildRequestManagerRequest(baseUrl, apiKey, apps, archive)
-        return httpClient.newCall(request).execute().use { response ->
-            // Retrofit's HttpException.message() is the HTTP status text
-            if (!response.isSuccessful) throw RequestManagerException(response.message)
-            val json = JSONObject(response.body?.string().orEmpty())
-            RequestManagerResponse(json.stringOrNull("status"), json.stringOrNull("message"))
+        val call = httpClient.newCall(request)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val result = response.use { res ->
+                            // Retrofit's HttpException.message() is the HTTP status text
+                            if (!res.isSuccessful) throw RequestManagerException(res.message)
+                            val json = JSONObject(res.body?.string().orEmpty())
+                            RequestManagerResponse(json.stringOrNull("status"), json.stringOrNull("message"))
+                        }
+                        if (cont.isActive) cont.resume(result)
+                    } catch (e: Exception) {
+                        if (cont.isActive) cont.resumeWithException(e)
+                    }
+                }
+            })
         }
     }
 
@@ -166,7 +198,7 @@ object SendIconRequest {
         var xmlSb: StringBuilder? = null
         var amSb: StringBuilder? = null
         var trSb: StringBuilder? = null
-        var jsonSb: StringBuilder? = null
+        var jsonComponents: JSONArray? = null
 
         if (!uploadToRequestManager) {
             xmlSb = StringBuilder(
@@ -180,7 +212,7 @@ object SendIconRequest {
 
         if (!uploadToRequestManager) {
             trSb = StringBuilder(
-                "<Theme version=\"1\">\n\t<Label value=\"${context?.getAppName()}\"/>\n\t" +
+                "<Theme version=\"1\">\n\t<Label value=\"${escapeXmlAttr(context?.getAppName().orEmpty())}\"/>\n\t" +
                         "<Wallpaper image=\"wallpaper_01\"/>\n\t<LockScreenWallpaper " +
                         "image=\"wallpaper_02\"/>\n\t<ThemePreview image=\"preview1\"/>\n\t" +
                         "<ThemePreviewWork image=\"preview1\"/>\n\t<ThemePreviewMenu " +
@@ -188,45 +220,48 @@ object SendIconRequest {
             )
         }
 
-        if (uploadToRequestManager) jsonSb = StringBuilder("{\n\t\"components\": [")
+        if (uploadToRequestManager) jsonComponents = JSONArray()
 
-        var isFirst = true
         for ((iconName, app) in correctList) {
             if (xmlSb != null) {
                 xmlSb.append("\n\n")
-                xmlSb.append("\t<!-- ${app.name} -->\n")
-                xmlSb.append(
-                    "\t<item\n\t\tcomponent=\"ComponentInfo{${app.component}}\"\n\t\tdrawable=\"$iconName\"/>"
-                )
+                xmlSb.append(formatAppFilterItem(app, iconName))
             }
 
             if (amSb != null) {
                 amSb.append("\n\n")
-                amSb.append("\t<!-- ${app.name} -->\n")
-                val rightCode = app.component.split("/".toRegex()).dropLastWhile { it.isEmpty() }
-                    .toTypedArray()[1]
+                amSb.append("\t<!-- ${formatXmlCommentText(app)} -->\n")
+                val rightCode = if (app.hasExplicitComponent) {
+                    app.component.substringAfter('/', app.component)
+                } else {
+                    app.shortcutId?.takeIf { it.isNotBlank() }
+                        ?: app.component.removePrefix("ShortcutInfo{").removeSuffix("}")
+                }
                 amSb.append(
-                    "\t<item\n\t\tclass=\"$rightCode\"\n\t\tname=\"$iconName\"/>"
+                    "\t<item\n\t\tclass=\"${escapeXmlAttr(rightCode)}\"\n\t\tname=\"${escapeXmlAttr(iconName)}\"/>"
                 )
             }
 
             if (trSb != null) {
                 trSb.append("\n\n")
-                trSb.append("\t<!-- ${app.name} -->\n")
-                trSb.append("\t<AppIcon\n\t\tname=\"${app.component}\"\n\t\timage=\"$iconName\"/>")
+                trSb.append("\t<!-- ${formatXmlCommentText(app)} -->\n")
+                trSb.append(
+                    "\t<AppIcon\n\t\tname=\"${escapeXmlAttr(app.component)}\"\n\t\timage=\"${escapeXmlAttr(iconName)}\"/>"
+                )
             }
 
-            if (jsonSb != null) {
-                if (!isFirst) jsonSb.append(",")
-                jsonSb.append("\n\t\t{\n")
-                    .append("\t\t\t\"name\": \"${app.name}\",\n")
-                    .append("\t\t\t\"pkg\": \"${app.packageName}\",\n")
-                    .append("\t\t\t\"componentInfo\": \"${app.component}\",\n")
-                    .append("\t\t\t\"drawable\": \"$iconName\"")
-                    .append("\n\t\t}")
+            if (jsonComponents != null) {
+                val entry = JSONObject().apply {
+                    put("name", app.name)
+                    put("pkg", app.packageName)
+                    put("componentInfo", app.component)
+                    put("drawable", iconName)
+                    if (app.isShortcut && !app.shortcutId.isNullOrBlank()) {
+                        put("shortcutId", app.shortcutId)
+                    }
+                }
+                jsonComponents.put(entry)
             }
-
-            if (isFirst) isFirst = false
         }
 
         val textFiles = ArrayList<File>()
@@ -248,7 +283,10 @@ object SendIconRequest {
             if (themeRes.saveAll(trSb.toString())) textFiles.add(themeRes)
         }
 
-        Pair(textFiles, jsonSb?.append("\n\t]\n}")?.toString().orEmpty())
+        val jsonOutput = jsonComponents?.let { arr ->
+            JSONObject().put("components", arr).toString(2)
+        }.orEmpty()
+        Pair(textFiles, jsonOutput)
     }
 
     private suspend fun buildZipFile(date: String, location: File, files: ArrayList<File>): File? =
@@ -275,35 +313,29 @@ object SendIconRequest {
 
         val emailZipFiles = ArrayList<File>()
         val correctList = ArrayList<Pair<String, RequestApp>>()
-        val iconsNames = ArrayList<Pair<String, Int>>()
+        val usedDrawableNames = HashSet<String>()
+        val usedFileNames = HashSet<String>()
+        val packageCounts = selectedApps.groupingBy { it.packageName }.eachCount()
 
         for (app in selectedApps) {
             app.icon ?: continue
 
-            val iconName = app.name.safeDrawableName()
-            var correctIconName = iconName
+            val iconName = resolveRequestDrawableBaseName(app)
+            val correctIconName = deduplicateRequestName(iconName, usedDrawableNames)
 
-            val inList = iconsNames.find { it.first.equals(iconName, true) }
-            if (inList != null) correctIconName += "_${inList.second}"
-
-            val iconFile = File(
-                requestLocation,
-                if (uploadToRequestManager) "${app.packageName}.png" else "$correctIconName.png"
+            val hasDuplicatePackage = (packageCounts[app.packageName] ?: 0) > 1
+            val desiredFileName = resolveRequestIconFileName(
+                app = app,
+                correctIconName = correctIconName,
+                uploadToRequestManager = uploadToRequestManager,
+                hasDuplicatePackage = hasDuplicatePackage
             )
+            val uniqueFileName = deduplicateRequestFileName(desiredFileName, usedFileNames)
+            val iconFile = File(requestLocation, uniqueFileName)
 
             try {
                 val saved = iconFile.saveIcon(app.icon?.toBitmap())
                 if (saved) iconFile.let { emailZipFiles.add(it) }
-
-                val count =
-                    (iconsNames.find { it.first.equals(iconName, true) }?.second ?: 0) + 1
-                try {
-                    iconsNames.removeAt(
-                        iconsNames.indexOfFirst { it.first.equals(iconName, true) }
-                    )
-                } catch (ignored: Exception) {
-                }
-                iconsNames.add(Pair(iconName, count))
                 correctList.add(Pair(correctIconName, app))
             } catch (e: Exception) {
                 continue
@@ -339,6 +371,8 @@ object SendIconRequest {
                     succeeded = it.status != "error"
                     it.message
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 e.message
             }
@@ -368,10 +402,7 @@ object SendIconRequest {
         val sb = StringBuilder()
         for (i in selectedApps.indices) {
             if (i > 0) sb.append("<br/><br/>")
-            val app = selectedApps[i]
-            sb.append("Name: <b>${app.name}</b><br/>")
-            sb.append("ComponentInfo: <b>${app.component}</b><br/>")
-            sb.append("Link: https://play.google.com/store/apps/details?id=${app.packageName}<br/>")
+            sb.append(formatEmailAppEntry(selectedApps[i]))
         }
 
         val body = sb.toString().trim()
@@ -397,12 +428,12 @@ object SendIconRequest {
         callback: RequestCallback? = null
     ) {
         val theCallback = callback ?: object : RequestCallback {}
-        if (requestInProgress) {
+        if (requestInProgress.get()) {
             theCallback.onRequestRunning()
             return
         }
         val email: String = activity?.string(R.string.email).orEmpty()
-        if (!email.hasContent()) {
+        if (activity == null || !email.hasContent()) {
             theCallback.onRequestError()
             return
         }
@@ -410,72 +441,230 @@ object SendIconRequest {
             theCallback.onRequestEmpty()
             return
         }
-        requestInProgress = true
-        activity?.lifecycleScope?.launch {
-            val state = getRequestState(activity, selectedApps, true)
-            if (state.state == RequestState.State.NORMAL) {
-                theCallback.onRequestStarted()
-
-                // ===== AppTracker Integration Start =====
-                // Priority 1: Check AppTracker
-                val appTrackerKey = activity.string(R.string.apptracker_access_key)
-                val useAppTracker = appTrackerKey.hasContent()
-
-                Log.d("Blueprint-Request", "AppTracker key configured: $useAppTracker")
-
-                if (useAppTracker) {
-                    val appTrackerBaseUrl = activity.string(R.string.apptracker_base_url)
-                    Log.d("Blueprint-Request", "Attempting AppTracker upload to: $appTrackerBaseUrl")
-
-                    val (succeeded, message) = AppTrackerHandler.uploadToAppTracker(
-                        activity, selectedApps, appTrackerKey, appTrackerBaseUrl
-                    )
-
-                    Log.d("Blueprint-Request", "AppTracker upload result - Success: $succeeded, Message: $message")
-
-                    if (succeeded) {
-                        theCallback.onRequestUploadFinished(true)
-                        registerRequestAttempt(activity, selectedApps.size)
-                        requestInProgress = false
-                        return@launch
-                    }
-                    // If AppTracker fails, fall through to Pacific Manager
-                    Log.w("Blueprint-Request", "AppTracker failed, falling back to Pacific Manager")
-                }
-                // ===== AppTracker Integration End =====
-
-                // Priority 2: Check Pacific Manager
-                val apiKey = activity.string(R.string.request_manager_backend_api_key)
-                val uploadToRequestManager = apiKey.hasContent()
-
-                Log.d("Blueprint-Request", "Pacific Manager key configured: $uploadToRequestManager")
-
-                val (zipFile, jsonContent) =
-                    zipFiles(activity, selectedApps, uploadToRequestManager)
-                cleanFiles(activity)
-
-                if (uploadToRequestManager) {
-                    val baseUrl = activity.string(R.string.request_manager_base_url)
-                    val (succeeded, message) =
-                        uploadToRequestManager(zipFile, jsonContent, apiKey, baseUrl)
-                    if (succeeded) theCallback.onRequestUploadFinished(true)
-                    else theCallback.onRequestError(message)
-
-                    registerRequestAttempt(activity, selectedApps.size)
-                    cleanFiles(activity, true)
-                } else {
-                    // Priority 3: Email fallback
-                    Log.d("Blueprint-Request", "No backend configured, falling back to email")
-                    buildEmailIntent(activity, zipFile, selectedApps, theCallback)
-                }
-                requestInProgress = false
-            } else {
-                theCallback.onRequestLimited(state, true)
-                requestInProgress = false
+        if (!requestInProgress.compareAndSet(false, true)) {
+            theCallback.onRequestRunning()
+            return
+        }
+        val released = AtomicBoolean(false)
+        fun releaseLock() {
+            if (released.compareAndSet(false, true)) {
+                requestInProgress.set(false)
             }
-        } ?: run {
-            theCallback.onRequestError()
-            requestInProgress = false
+        }
+        val job = try {
+            activity.lifecycleScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val state = getRequestState(activity, selectedApps, true)
+                    if (state.state == RequestState.State.NORMAL) {
+                        theCallback.onRequestStarted()
+
+                        // ===== AppTracker Integration Start =====
+                        // Priority 1: Check AppTracker (skip uninjected build-time placeholders)
+                        val appTrackerKey = activity.string(R.string.apptracker_access_key).trim()
+                        val appTrackerBaseUrl = activity.string(R.string.apptracker_base_url).trim()
+                        val useAppTracker = appTrackerKey.hasContent() &&
+                            !appTrackerKey.startsWith("INJECT_") &&
+                            (appTrackerBaseUrl.startsWith("https://") || appTrackerBaseUrl.startsWith("http://")) &&
+                            !appTrackerBaseUrl.contains("INJECT_")
+
+                        Log.d("Blueprint-Request", "AppTracker key configured: $useAppTracker")
+
+                        var appsForFallback = selectedApps
+                        if (useAppTracker) {
+                            val explicitApps = ArrayList(selectedApps.filter { it.hasExplicitComponent && it.component.contains('/') })
+                            val implicitApps = ArrayList(selectedApps.filterNot { it.hasExplicitComponent && it.component.contains('/') })
+                            if (explicitApps.isNotEmpty()) {
+                                Log.d("Blueprint-Request", "Attempting AppTracker upload to: $appTrackerBaseUrl (${explicitApps.size} explicit, ${implicitApps.size} implicit)")
+
+                                val (succeeded, message) = AppTrackerHandler.uploadToAppTracker(
+                                    activity, explicitApps, appTrackerKey, appTrackerBaseUrl
+                                )
+
+                                Log.d("Blueprint-Request", "AppTracker upload result - Success: $succeeded, Message: $message")
+
+                                if (succeeded) {
+                                    registerRequestAttempt(activity, explicitApps.size)
+                                    if (implicitApps.isEmpty()) {
+                                        releaseLock()
+                                        theCallback.onRequestUploadFinished(true)
+                                        return@launch
+                                    }
+                                    // Only route unsupported implicit shortcuts through Pacific Manager / Email
+                                    // so they are never silently dropped when mixed with normal apps.
+                                    appsForFallback = implicitApps
+                                } else {
+                                    Log.w("Blueprint-Request", "AppTracker failed, falling back to Pacific Manager / Email")
+                                }
+                            }
+                        }
+                        // ===== AppTracker Integration End =====
+
+                        // Priority 2: Check Pacific Manager
+                        val apiKey = activity.string(R.string.request_manager_backend_api_key)
+                        val uploadToRequestManager = apiKey.hasContent()
+
+                        Log.d("Blueprint-Request", "Pacific Manager key configured: $uploadToRequestManager")
+
+                        val (zipFile, jsonContent) =
+                            zipFiles(activity, appsForFallback, uploadToRequestManager)
+                        cleanFiles(activity)
+
+                        if (uploadToRequestManager) {
+                            val baseUrl = activity.string(R.string.request_manager_base_url)
+                            val (succeeded, message) = try {
+                                uploadToRequestManager(zipFile, jsonContent, apiKey, baseUrl)
+                            } finally {
+                                withContext(NonCancellable) {
+                                    cleanFiles(activity, true)
+                                }
+                            }
+                            if (succeeded) {
+                                registerRequestAttempt(activity, appsForFallback.size)
+                                releaseLock()
+                                theCallback.onRequestUploadFinished(true)
+                            } else {
+                                releaseLock()
+                                theCallback.onRequestError(message)
+                            }
+                        } else {
+                            // Priority 3: Email fallback
+                            Log.d("Blueprint-Request", "No backend configured, falling back to email")
+                            releaseLock()
+                            buildEmailIntent(activity, zipFile, appsForFallback, theCallback)
+                        }
+                    } else {
+                        releaseLock()
+                        theCallback.onRequestLimited(state, true)
+                    }
+                } finally {
+                    releaseLock()
+                }
+            }
+        } catch (t: Throwable) {
+            releaseLock()
+            throw t
+        }
+        job.invokeOnCompletion { releaseLock() }
+        if (!job.start() && !job.isActive) {
+            releaseLock()
         }
     }
+}
+
+private val NON_FILE_CHARS_REGEX = Regex("[^a-zA-Z0-9_]+")
+private const val MAX_SLUG_LENGTH = 80
+
+private fun sanitizeFileSlug(raw: String): String {
+    val cleaned = NON_FILE_CHARS_REGEX.replace(raw.lowercase(Locale.ROOT), "_")
+        .trim('_')
+        .replace(Regex("_+"), "_")
+    if (cleaned.length <= MAX_SLUG_LENGTH) return cleaned
+    val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+    val hash = digest.take(4).joinToString("") { "%02x".format(it) }
+    val prefix = cleaned.take(MAX_SLUG_LENGTH - hash.length - 1).trimEnd('_')
+    return "${prefix}_$hash"
+}
+
+private fun escapeXmlAttr(raw: String): String = buildString(raw.length) {
+    for (ch in raw) {
+        when (ch) {
+            '&' -> append("&amp;")
+            '"' -> append("&quot;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            else -> append(ch)
+        }
+    }
+}
+
+private fun escapeHtmlText(raw: String): String = escapeXmlAttr(raw)
+
+internal fun formatXmlCommentText(app: RequestApp): String {
+    val safeName = app.name.replace(Regex("-{2,}"), "-").trimEnd('-')
+    return if (app.isShortcut && !app.shortcutId.isNullOrBlank()) {
+        val safeId = app.shortcutId.replace(Regex("-{2,}"), "-").trimEnd('-')
+        "$safeName (Shortcut: $safeId)"
+    } else {
+        safeName
+    }
+}
+
+internal fun formatAppFilterComponentAttr(app: RequestApp): String =
+    if (app.hasExplicitComponent) {
+        "ComponentInfo{${app.component}}"
+    } else {
+        normalizeShortcutKey(app.packageName, app.shortcutId) ?: "ComponentInfo{${app.component}}"
+    }
+
+internal fun formatAppFilterItem(app: RequestApp, iconName: String): String =
+    "\t<!-- ${formatXmlCommentText(app)} -->\n" +
+        "\t<item\n\t\tcomponent=\"${escapeXmlAttr(formatAppFilterComponentAttr(app))}\"\n\t\tdrawable=\"${escapeXmlAttr(iconName)}\"/>"
+
+internal fun resolveRequestDrawableBaseName(app: RequestApp): String {
+    if (app.isShortcut) {
+        val targetPart = if (app.hasExplicitComponent) {
+            shortActivityName(app.packageName, app.component)
+        } else {
+            app.shortcutId.orEmpty()
+        }
+        val slug = sanitizeFileSlug("${app.packageName}_$targetPart")
+        if (slug.isNotEmpty()) return slug
+    }
+    val fromName = app.name.safeDrawableName()
+    if (fromName.isNotEmpty()) return fromName
+    return sanitizeFileSlug(app.component).ifEmpty { sanitizeFileSlug(app.packageName).ifEmpty { "icon" } }
+}
+
+internal fun resolveRequestIconFileName(
+    app: RequestApp,
+    correctIconName: String,
+    uploadToRequestManager: Boolean,
+    hasDuplicatePackage: Boolean = false
+): String =
+    if (uploadToRequestManager && !app.isShortcut && !hasDuplicatePackage) {
+        "${app.packageName}.png"
+    } else {
+        "$correctIconName.png"
+    }
+
+internal fun deduplicateRequestName(
+    baseName: String,
+    usedLowerNames: MutableSet<String>,
+): String {
+    var candidate = baseName
+    var suffix = 1
+    while (!usedLowerNames.add(candidate.lowercase(Locale.ROOT))) {
+        candidate = "${baseName}_$suffix"
+        suffix += 1
+    }
+    return candidate
+}
+
+internal fun deduplicateRequestFileName(
+    desiredFileName: String,
+    usedLowerFileNames: MutableSet<String>,
+): String {
+    if (usedLowerFileNames.add(desiredFileName.lowercase(Locale.ROOT))) return desiredFileName
+    val dot = desiredFileName.lastIndexOf('.')
+    val stem = if (dot > 0) desiredFileName.substring(0, dot) else desiredFileName
+    val ext = if (dot > 0) desiredFileName.substring(dot) else ""
+    var suffix = 1
+    while (true) {
+        val candidate = "${stem}_$suffix$ext"
+        if (usedLowerFileNames.add(candidate.lowercase(Locale.ROOT))) return candidate
+        suffix += 1
+    }
+}
+
+internal fun formatEmailAppEntry(app: RequestApp): String = buildString {
+    append("Name: <b>${escapeHtmlText(app.name)}</b><br/>")
+    if (app.hasExplicitComponent) {
+        append("ComponentInfo: <b>${escapeHtmlText(app.component)}</b><br/>")
+    } else {
+        append("ShortcutInfo: <b>${escapeHtmlText(formatAppFilterComponentAttr(app))}</b><br/>")
+    }
+    if (app.isShortcut && !app.shortcutId.isNullOrBlank()) {
+        append("ShortcutId: <b>${escapeHtmlText(app.shortcutId)}</b><br/>")
+    }
+    append("Link: https://play.google.com/store/apps/details?id=${escapeHtmlText(app.packageName)}<br/>")
 }

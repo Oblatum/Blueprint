@@ -3,6 +3,7 @@ apply plugin: 'kotlin-parcelize'
 
 android {
     namespace 'dev.jahir.blueprint'
+    buildToolsVersion Versions.buildTools
 
     lint {
         abortOnError false
@@ -63,9 +64,11 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // AppTracker in the Oblatum fork still uses Retrofit.
     implementation 'com.squareup.retrofit2:converter-gson:3.0.0'
     implementation 'com.squareup.retrofit2:converter-scalars:3.0.0'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     api(Libs.kuper) {
         transitive = true

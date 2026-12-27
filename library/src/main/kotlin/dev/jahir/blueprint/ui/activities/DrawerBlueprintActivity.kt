@@ -98,8 +98,8 @@ abstract class DrawerBlueprintActivity : BlueprintActivity(),
         initDrawerItems()
         navigationView?.setNavigationItemSelectedListener(this)
 
-        if (isIconsPicker && currentItemId != R.id.icons) {
-            selectNavigationItem(R.id.icons)
+        if (isIconsPicker) {
+            if (currentItemId != R.id.icons) selectNavigationItem(R.id.icons)
             lockDrawer()
         } else selectNavigationItem(initialItemId)
     }

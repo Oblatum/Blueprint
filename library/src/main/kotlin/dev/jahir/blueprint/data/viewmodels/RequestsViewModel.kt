@@ -10,16 +10,24 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import dev.jahir.blueprint.R
+import dev.jahir.blueprint.data.models.AdaptationCoverage
 import dev.jahir.blueprint.data.models.RequestApp
+import dev.jahir.blueprint.data.requests.PinnedShortcutScanner
 import dev.jahir.blueprint.data.requests.RequestCallback
 import dev.jahir.blueprint.data.requests.RequestState
 import dev.jahir.blueprint.data.requests.RequestStateManager.getRequestState
+import dev.jahir.blueprint.data.requests.ShortcutScanSource
+import dev.jahir.blueprint.data.requests.ShortcutScanSummary
+import dev.jahir.blueprint.data.requests.filterUnthemedShortcuts
 import dev.jahir.blueprint.extensions.InstalledAppsComparator
 import dev.jahir.blueprint.extensions.blueprintFormat
 import dev.jahir.blueprint.extensions.clean
 import dev.jahir.blueprint.extensions.drawableRes
-import dev.jahir.blueprint.extensions.getLocalizedName
+import dev.jahir.blueprint.extensions.getLocalizedEntryName
 import dev.jahir.blueprint.extensions.isRunningOnTv
+import dev.jahir.blueprint.extensions.normalizeComponent
+import dev.jahir.blueprint.extensions.normalizeShortcutKey
+import dev.jahir.blueprint.extensions.parseAppFilterEntry
 import dev.jahir.blueprint.extensions.queryIntentActivitiesCompat
 import dev.jahir.frames.extensions.context.getAppName
 import dev.jahir.frames.extensions.context.integer
@@ -29,9 +37,12 @@ import dev.jahir.frames.extensions.resources.nextOrNull
 import dev.jahir.frames.extensions.utils.context
 import dev.jahir.frames.extensions.utils.lazyMutableLiveData
 import dev.jahir.frames.extensions.utils.tryToObserve
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 
@@ -39,19 +50,29 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
 
     var requestsCallback: RequestCallback? = null
 
-    private val componentInfoPrefixLength = "ComponentInfo{".length
-
     private val themedComponentsData: MutableLiveData<ArrayList<String>> by lazyMutableLiveData()
     private val themedComponents: ArrayList<String>
         get() = ArrayList(themedComponentsData.value.orEmpty())
 
     private val appsToRequestData: MutableLiveData<ArrayList<RequestApp>> by lazyMutableLiveData()
-    internal val appsToRequest: ArrayList<RequestApp>
+    val appsToRequest: ArrayList<RequestApp>
         get() = ArrayList(appsToRequestData.value.orEmpty())
 
     private val selectedAppsData: MutableLiveData<ArrayList<RequestApp>> by lazyMutableLiveData()
-    internal val selectedApps: ArrayList<RequestApp>
+    val selectedApps: ArrayList<RequestApp>
         get() = ArrayList(selectedAppsData.value.orEmpty())
+
+    private val appsMutex = Mutex()
+
+    private val adaptationCoverageData: MutableLiveData<AdaptationCoverage> by lazyMutableLiveData()
+    val adaptationCoverage: AdaptationCoverage
+        get() = adaptationCoverageData.value ?: AdaptationCoverage()
+
+    private val shortcutScanRunningData: MutableLiveData<Boolean> by lazyMutableLiveData()
+    val isShortcutScanRunning: Boolean
+        get() = shortcutScanRunningData.value == true
+
+    private val pendingShortcutScanSummaryData: MutableLiveData<ShortcutScanSummary?> by lazyMutableLiveData()
 
     private fun getComponentInAppFilter(
         parser: XmlPullParser?,
@@ -60,15 +81,15 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
     ) {
         parser ?: return
         try {
+            val tagName = parser.name
             val component = parser.getAttributeValue(null, "component").orEmpty()
             val drawable = parser.getAttributeValue(null, "drawable").orEmpty()
+            val prefix = parser.getAttributeValue(null, "prefix").orEmpty()
 
             if (component.hasContent() && !component.startsWith(":")) {
-                val actualComponent =
-                    component.substring(componentInfoPrefixLength, component.length - 1)
-                if (actualComponent.hasContent() && !actualComponent.startsWith("/")
-                    && !actualComponent.endsWith("/")) {
-                    if (debug) {
+                val actualComponent = parseAppFilterEntry(component)
+                if (actualComponent != null) {
+                    if (debug && tagName == "item") {
                         if (drawable.hasContent()) {
                             val res = context.drawableRes(drawable)
                             if (res == 0)
@@ -76,7 +97,7 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
                                     context.getAppName(),
                                     "Drawable \"$drawable\" NOT found for component: \"$actualComponent\""
                                 )
-                        } else {
+                        } else if (!prefix.hasContent()) {
                             Log.w(
                                 context.getAppName(),
                                 "No drawable found for component: \"$actualComponent\""
@@ -88,7 +109,7 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
                     if (debug)
                         Log.w(
                             context.getAppName(),
-                            "Found invalid component: \"$actualComponent\""
+                            "Found invalid component: \"$component\""
                         )
                 }
             }
@@ -105,23 +126,15 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         if (themedComponents.isNotEmpty()) return themedComponents
         return withContext(IO) {
             val themedComponents = ArrayList<String>()
-            val componentsCount = ArrayList<Pair<String, Int>>()
+            val componentsCount = HashMap<String, Int>()
             context.withXml(R.xml.appfilter) { parser ->
                 var eventType: Int? = parser.eventType
                 while (eventType != XmlPullParser.END_DOCUMENT) {
                     if (eventType == XmlPullParser.START_TAG) {
-                        if (parser.name == "item") {
+                        if (parser.name == "item" || parser.name == "calendar") {
                             getComponentInAppFilter(parser, debug) { component ->
                                 themedComponents.add(component)
-                                val count =
-                                    (componentsCount.find { it.first == component }?.second
-                                        ?: 0) + 1
-                                try {
-                                    componentsCount.removeAt(
-                                        componentsCount.indexOfFirst { it.first == component })
-                                } catch (ignored: Exception) {
-                                }
-                                componentsCount.add(Pair(component, count))
+                                componentsCount[component] = (componentsCount[component] ?: 0) + 1
                             }
                         }
                     }
@@ -129,11 +142,11 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             if (debug) {
-                componentsCount.forEach {
-                    if (it.second > 1)
+                componentsCount.forEach { (component, count) ->
+                    if (count > 1)
                         Log.w(
                             context.getAppName(),
-                            "Component \"${it.first}\" is duplicated ${it.second} time(s)"
+                            "Component \"$component\" is duplicated $count time(s)"
                         )
                 }
             }
@@ -152,70 +165,180 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun loadAppsToRequest(debug: Boolean = true): ArrayList<RequestApp> {
+    private suspend fun loadAppsToRequest(
+        themed: Set<String> = themedComponents.toSet(),
+        debug: Boolean = true
+    ): ArrayList<RequestApp> {
         if (appsToRequest.isNotEmpty()) return appsToRequest
         return withContext(IO) {
             val installedApps = ArrayList<RequestApp>()
 
             val packagesList = getPackagesList(context.isRunningOnTv())
 
-            var loaded = 0
             var filtered = 0
 
             if (packagesList.isNotEmpty()) {
                 val list = ArrayList(packagesList.distinct())
                 list.sortWith(InstalledAppsComparator(context.packageManager))
+                val seenComponents = HashSet<String>()
 
-                for (ri in packagesList) {
+                for (ri in list) {
                     val riPkg = ri.activityInfo.packageName
-                    val component = riPkg + "/" + ri.activityInfo.name
+                    val component = normalizeComponent("$riPkg/${ri.activityInfo.name}") ?: continue
 
-                    if (themedComponents.contains(component) || context.packageName == riPkg) {
+                    if (context.packageName == riPkg) continue
+                    if (!seenComponents.add(component)) continue
+                    if (themed.contains(component)) {
                         filtered += 1
                         continue
                     }
 
-                    var name: CharSequence? = try {
-                        ri.loadLabel(context.packageManager)
+                    val fallbackLabel = try {
+                        ri.loadLabel(context.packageManager).toString()
                     } catch (e: Exception) {
-                        null
-                    }
-                    if (name == null) name = riPkg
+                        ""
+                    }.ifBlank { riPkg }
 
                     val app = RequestApp(
-                        context.getLocalizedName(riPkg, name.toString()).clean().blueprintFormat(),
+                        context.getLocalizedEntryName(ri, fallbackLabel).clean().blueprintFormat(),
                         riPkg,
                         component
                     )
                     installedApps.add(app)
-                    loaded += 1
                 }
             }
 
+            val result = finalizeRequestApps(installedApps)
+            adaptationCoverageData.postValue(
+                AdaptationCoverage(adapted = filtered, unadapted = result.size)
+            )
             if (debug)
                 Log.d(
                     "Blueprint",
-                    "Apps (Installed: ${installedApps.size}, Themed: $filtered, Missing: ${installedApps.size - filtered})"
+                    "Apps (Entries: ${packagesList.size}, Themed: $filtered, Missing: ${result.size})"
                 )
 
-            ArrayList(installedApps.distinctBy { it.packageName }.sortedBy { it.name })
+            result
         }
     }
 
     fun loadApps(debug: Boolean = false) {
         viewModelScope.launch {
-            val themedComponents = loadThemedComponents(debug)
-            themedComponentsData.postValue(themedComponents)
-            delay(10)
-            val appsToRequest = loadAppsToRequest(debug)
-            appsToRequestData.postValue(appsToRequest)
-            val preferBannerAppSetting = context.integer(R.integer.prefer_banner_for_icon_request, 0)
-            val preferBanner = preferBannerAppSetting == 2 || (preferBannerAppSetting == 0 && context.isRunningOnTv())
-            appsToRequest.forEach { it.loadIcon(context, preferBanner) }
+            appsMutex.withLock {
+                val themedComponents = loadThemedComponents(debug)
+                themedComponentsData.value = themedComponents
+                val existing = appsToRequest
+                if (existing.isNotEmpty()) {
+                    val preferBannerAppSetting = context.integer(R.integer.prefer_banner_for_icon_request, 0)
+                    val preferBanner = preferBannerAppSetting == 2 || (preferBannerAppSetting == 0 && context.isRunningOnTv())
+                    withContext(IO) {
+                        existing.forEach { if (it.icon == null) it.loadIcon(context, preferBanner) }
+                    }
+                    appsToRequestData.value = existing
+                    return@withLock
+                }
+                val loadedApps = loadAppsToRequest(themedComponents.toSet(), debug)
+                val preferBannerAppSetting = context.integer(R.integer.prefer_banner_for_icon_request, 0)
+                val preferBanner = preferBannerAppSetting == 2 || (preferBannerAppSetting == 0 && context.isRunningOnTv())
+                withContext(IO) {
+                    loadedApps.forEach { it.loadIcon(context, preferBanner) }
+                }
+                appsToRequestData.value = loadedApps
+            }
         }
     }
 
-    internal fun toggleSelectAll(): Boolean {
+    fun scanPinnedShortcuts(
+        allowHiddenMainFallback: Boolean = false,
+        debug: Boolean = false,
+        onCompleted: ((ShortcutScanSummary) -> Unit)? = null
+    ) {
+        if (isShortcutScanRunning) return
+        shortcutScanRunningData.value = true
+        viewModelScope.launch {
+            try {
+                val summary = appsMutex.withLock {
+                    val themed = loadThemedComponents(debug)
+                    themedComponentsData.value = themed
+                    val currentApps = if (appsToRequest.isNotEmpty()) {
+                        appsToRequest
+                    } else {
+                        loadAppsToRequest(themed.toSet(), debug)
+                    }
+                    val preferBannerAppSetting = context.integer(R.integer.prefer_banner_for_icon_request, 0)
+                    val preferBanner = preferBannerAppSetting == 2 || (preferBannerAppSetting == 0 && context.isRunningOnTv())
+
+                    val (merged, scanSummary) = withContext(IO) {
+                        currentApps.forEach { if (it.icon == null) it.loadIcon(context, preferBanner) }
+                        val scanResult = PinnedShortcutScanner.scan(context, allowHiddenMainFallback)
+                        val launcherComponents = getPackagesList(context.isRunningOnTv()).mapNotNull { ri ->
+                            normalizeComponent("${ri.activityInfo.packageName}/${ri.activityInfo.name}")
+                        }.toSet()
+                        val unthemedShortcuts = filterUnthemedShortcuts(
+                            discovered = scanResult.items,
+                            themedEntries = themed.toSet(),
+                            selfPackageName = context.packageName,
+                            launcherComponents = launcherComponents
+                        )
+                        val existingKeys = currentApps.map { requestAppDedupKey(it) }.toSet()
+                        val newlyAdded = unthemedShortcuts.filter { requestAppDedupKey(it) !in existingKeys }
+                        newlyAdded.forEach { it.loadIcon(context, preferBanner) }
+                        val finalized = finalizeRequestApps(currentApps + newlyAdded)
+                        if (debug) {
+                            Log.d(
+                                "Blueprint",
+                                "Shortcuts (${scanResult.source}, Found: ${scanResult.items.size}, Added: ${newlyAdded.size})"
+                            )
+                        }
+                        finalized to ShortcutScanSummary(
+                            source = scanResult.source,
+                            addedCount = newlyAdded.size,
+                            totalFoundCount = scanResult.items.size
+                        )
+                    }
+                    appsToRequestData.value = merged
+                    scanSummary
+                }
+                shortcutScanRunningData.value = false
+                if (onCompleted != null) {
+                    onCompleted.invoke(summary)
+                } else {
+                    pendingShortcutScanSummaryData.value = summary
+                }
+            } catch (ce: CancellationException) {
+                shortcutScanRunningData.value = false
+                throw ce
+            } catch (e: Exception) {
+                Log.e("Blueprint", "Failed to scan pinned shortcuts", e)
+                val fallback = ShortcutScanSummary(
+                    source = ShortcutScanSource.UNAVAILABLE,
+                    addedCount = 0,
+                    totalFoundCount = 0
+                )
+                shortcutScanRunningData.value = false
+                if (onCompleted != null) {
+                    onCompleted.invoke(fallback)
+                } else {
+                    pendingShortcutScanSummaryData.value = fallback
+                }
+            }
+        }
+    }
+
+    fun observeShortcutScanRunning(owner: LifecycleOwner, onUpdated: (Boolean) -> Unit) {
+        shortcutScanRunningData.tryToObserve(owner, onUpdated)
+    }
+
+    fun observeShortcutScanSummary(owner: LifecycleOwner, onSummary: (ShortcutScanSummary) -> Unit) {
+        pendingShortcutScanSummaryData.tryToObserve(owner) { summary ->
+            if (summary != null) {
+                pendingShortcutScanSummaryData.value = null
+                onSummary(summary)
+            }
+        }
+    }
+
+    fun toggleSelectAll(): Boolean {
         val requestLimit = context.integer(R.integer.max_apps_to_request, -1)
         return if (selectedApps.size >= appsToRequest.size) deselectAll()
         else if (requestLimit > 0 && selectedApps.size >= requestLimit) deselectAll()
@@ -249,12 +372,12 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         return true
     }
 
-    internal fun deselectAll(): Boolean {
+    fun deselectAll(): Boolean {
         selectedAppsData.postValue(ArrayList())
         return true
     }
 
-    internal fun selectApp(app: RequestApp?): Boolean {
+    fun selectApp(app: RequestApp?): Boolean {
         app ?: return false
         if (selectedApps.size >= appsToRequest.size) return false
         val requestLimit = context.integer(R.integer.max_apps_to_request, -1)
@@ -286,7 +409,7 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         return false
     }
 
-    internal fun deselectApp(app: RequestApp): Boolean {
+    fun deselectApp(app: RequestApp): Boolean {
         if (selectedApps.isEmpty()) return false
         if (selectedApps.contains(app))
             selectedAppsData.postValue(ArrayList(selectedApps.apply { remove(app) }))
@@ -301,9 +424,36 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         selectedAppsData.tryToObserve(owner, onUpdated)
     }
 
+    fun observeAdaptationCoverage(owner: LifecycleOwner, onUpdated: (AdaptationCoverage) -> Unit) {
+        adaptationCoverageData.tryToObserve(owner, onUpdated)
+    }
+
     fun destroy(owner: LifecycleOwner) {
+        if (requestsCallback === owner) {
+            requestsCallback = null
+        }
         themedComponentsData.removeObservers(owner)
         appsToRequestData.removeObservers(owner)
         selectedAppsData.removeObservers(owner)
+        adaptationCoverageData.removeObservers(owner)
+        shortcutScanRunningData.removeObservers(owner)
+        pendingShortcutScanSummaryData.removeObservers(owner)
     }
 }
+
+internal fun requestAppDedupKey(app: RequestApp): String =
+    if (app.hasExplicitComponent) {
+        normalizeComponent(app.component) ?: app.component
+    } else {
+        normalizeShortcutKey(app.packageName, app.shortcutId) ?: app.component
+    }
+
+internal fun finalizeRequestApps(apps: List<RequestApp>): ArrayList<RequestApp> =
+    ArrayList(
+        apps.distinctBy { requestAppDedupKey(it) }
+            .sortedWith(
+                compareByDescending<RequestApp> { it.isShortcut }
+                    .thenBy { it.name }
+                    .thenBy { it.component }
+            )
+    )

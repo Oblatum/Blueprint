@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?><!--suppress CheckTagEmptyBody -->
+<resources>
+    <!-- Feature toggles (downstream apps can override in their own values XML) -->
+    <bool name="show_device_coverage">true</bool>
+    <bool name="show_icon_library_breakdown">true</bool>
+    <bool name="fetch_online_original_icons">true</bool>
+
+    <!-- Category keys used to bucket icon library breakdown bar -->
+    <string-array name="icon_breakdown_recent_categories" translatable="false">
+        <item>new and update</item>
+        <item>new</item>
+        <item>updated</item>
+        <item>latest</item>
+    </string-array>
+    <string-array name="icon_breakdown_system_categories" translatable="false">
+        <item>basic</item>
+        <item>system</item>
+        <item>system all</item>
+        <item>system basic</item>
+        <item>google</item>
+        <item>xiaomi</item>
+        <item>miui</item>
+        <item>huawei</item>
+        <item>emui</item>
+        <item>oppo</item>
+        <item>oppo alt</item>
+        <item>samsung</item>
+        <item>oneplus</item>
+        <item>other systems</item>
+        <item>smartisan</item>
+        <item>xperia</item>
+        <item>dynamic icon</item>
+    </string-array>
+    <string-array name="icon_breakdown_games_categories" translatable="false">
+        <item>games</item>
+        <item>game</item>
+    </string-array>
+
+    <!-- Optional Request page bottom extra channels (default empty so upstream apps are unaffected) -->
+    <string name="request_extra_section_title"></string>
+    <string-array name="request_extra_titles" />
+    <string-array name="request_extra_descriptions" />
+    <string-array name="request_extra_links" />
+    <string-array name="request_extra_notices" />
+    <string-array name="request_extra_notice_actions" />
+
+    <!-- Optional About page project/community links & legal footer (default empty) -->
+    <string name="about_tagline"></string>
+    <string name="about_project_section_title"></string>
+    <string-array name="about_project_titles" />
+    <string-array name="about_project_descriptions" />
+    <string-array name="about_project_links" />
+    <string-array name="about_project_notices" />
+    <string-array name="about_project_notice_actions" />
+    <string name="about_legal_label"></string>
+    <string name="about_legal_url" translatable="false"></string>
+
+    <!-- Optional Help page support links (default empty) -->
+    <string name="help_extra_section_title"></string>
+    <string-array name="help_extra_titles" />
+    <string-array name="help_extra_descriptions" />
+    <string-array name="help_extra_links" />
+</resources>

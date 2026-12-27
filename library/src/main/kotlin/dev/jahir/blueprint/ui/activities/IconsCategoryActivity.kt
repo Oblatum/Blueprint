@@ -14,6 +14,9 @@ import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.BlueprintPreferences
 import dev.jahir.blueprint.data.models.Icon
 import dev.jahir.blueprint.data.models.IconsCategory
+import dev.jahir.blueprint.data.models.localizedIconCategoryTitle
+import dev.jahir.blueprint.extensions.buildIconSearchIndex
+import dev.jahir.blueprint.extensions.matchesIconQuery
 import dev.jahir.blueprint.extensions.pickIcon
 import dev.jahir.blueprint.ui.adapters.IconsAdapter
 import dev.jahir.blueprint.ui.fragments.dialogs.IconDialog
@@ -29,7 +32,6 @@ import dev.jahir.frames.extensions.fragments.positiveButton
 import dev.jahir.frames.extensions.fragments.singleChoiceItems
 import dev.jahir.frames.extensions.fragments.title
 import dev.jahir.frames.extensions.resources.hasContent
-import dev.jahir.frames.extensions.resources.lower
 import dev.jahir.frames.extensions.utils.parcelable
 import dev.jahir.frames.extensions.views.tint
 import dev.jahir.frames.ui.activities.base.BaseSearchableActivity
@@ -42,6 +44,7 @@ class IconsCategoryActivity : BaseSearchableActivity<Preferences>() {
     private var pickerKey: Int = 0
     private var category: IconsCategory? = null
     private var iconDialog: IconDialog? = null
+    private var searchIndex: Map<Int, String> = emptyMap()
 
     private var iconsShapePickerDialog: AlertDialog? = null
     private val blueprintPrefs: BlueprintPreferences by lazy { BlueprintPreferences(this) }
@@ -70,8 +73,9 @@ class IconsCategoryActivity : BaseSearchableActivity<Preferences>() {
             it.setDisplayHomeAsUpEnabled(true)
             it.setDisplayShowHomeEnabled(true)
         }
-        toolbar?.title = category?.title ?: getAppName()
+        toolbar?.title = category?.title?.let { localizedIconCategoryTitle(it) } ?: getAppName()
         toolbar?.tint()
+        searchIndex = buildIconSearchIndex(category?.getIcons().orEmpty())
 
         val recyclerView: FastScrollRecyclerView? by findView(R.id.recycler_view)
         recyclerView?.tint()
@@ -96,8 +100,10 @@ class IconsCategoryActivity : BaseSearchableActivity<Preferences>() {
 
     private fun dismissIconDialog() {
         try {
-            iconDialog?.dismiss()
+            iconDialog?.dismissAllowingStateLoss()
             iconDialog = null
+            (supportFragmentManager.findFragmentByTag(IconDialog.TAG) as? IconDialog)
+                ?.dismissAllowingStateLoss()
         } catch (_: Exception) {
         }
     }
@@ -110,6 +116,7 @@ class IconsCategoryActivity : BaseSearchableActivity<Preferences>() {
 
     private fun showIconDialog(icon: Icon?) {
         icon ?: return
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
         dismissIconDialog()
         iconDialog = IconDialog.create(icon)
         iconDialog?.show(this)
@@ -141,7 +148,7 @@ class IconsCategoryActivity : BaseSearchableActivity<Preferences>() {
         super.internalDoSearch(filter, closed)
         if (filter.hasContent() && !closed) {
             iconsAdapter.icons = ArrayList(
-                category?.getIcons().orEmpty().filter { it.name.lower().contains(filter.lower()) })
+                category?.getIcons().orEmpty().filter { matchesIconQuery(it, filter, searchIndex) })
 
         } else {
             iconsAdapter.icons = ArrayList(category?.getIcons().orEmpty())

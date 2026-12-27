@@ -13,6 +13,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.google.gson.GsonBuilder
 import dev.jahir.blueprint.data.models.AppInfoDTO
 import dev.jahir.blueprint.data.models.RequestApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -32,27 +33,37 @@ import java.io.ByteArrayOutputStream
 object AppTrackerHandler {
     private const val ICON_CONTENT_TYPE = "image/png"
 
+    private val serviceLock = Any()
+    private var cachedAppTrackerBaseUrl: String? = null
     private var appTrackerService: AppTrackerService? = null
     private var s3UploadService: S3UploadService? = null
 
     /**
      * Gets or creates the AppTracker Retrofit service instance
      */
-    private fun getAppTrackerService(baseUrl: String): AppTrackerService {
-        return appTrackerService ?: Retrofit.Builder()
-            .baseUrl(baseUrl)
+    private fun getAppTrackerService(baseUrl: String): AppTrackerService = synchronized(serviceLock) {
+        val normalizedUrl = "${baseUrl.trim().trimEnd('/')}/"
+        val existing = appTrackerService
+        if (existing != null && cachedAppTrackerBaseUrl == normalizedUrl) {
+            return@synchronized existing
+        }
+        Retrofit.Builder()
+            .baseUrl(normalizedUrl)
             .addConverterFactory(ScalarsConverterFactory.create())
             .addConverterFactory(GsonConverterFactory.create(GsonBuilder().create()))
             .build()
             .create(AppTrackerService::class.java)
-            .also { appTrackerService = it }
+            .also {
+                cachedAppTrackerBaseUrl = normalizedUrl
+                appTrackerService = it
+            }
     }
 
     /**
      * Gets or creates the S3 upload Retrofit service instance
      */
-    private fun getS3UploadService(): S3UploadService {
-        return s3UploadService ?: Retrofit.Builder()
+    private fun getS3UploadService(): S3UploadService = synchronized(serviceLock) {
+        s3UploadService ?: Retrofit.Builder()
             .baseUrl("https://placeholder.com/") // Not used, URL provided in @Url parameter
             .addConverterFactory(ScalarsConverterFactory.create())
             .build()
@@ -93,7 +104,14 @@ object AppTrackerHandler {
                 Log.d("Blueprint-AppTracker", "Device language: $languageCode")
 
                 // Step 1: Create app info metadata in batches (max 25 per batch to avoid body size limits)
-                val appInfoRequests = selectedApps.map { app ->
+                // Only send entries with an explicit target Activity so AppTracker always receives a real mainActivity.
+                val metadataTargets = selectAppTrackerMetadataTargets(selectedApps)
+                if (metadataTargets.isEmpty()) {
+                    Log.w("Blueprint-AppTracker", "No explicit-component entries available for AppTracker")
+                    return@withContext false to "No explicit component entries for AppTracker"
+                }
+
+                val appInfoRequests = metadataTargets.map { app ->
                     val isSystem = try {
                         (context.packageManager.getApplicationInfo(
                             app.packageName, 0
@@ -115,7 +133,7 @@ object AppTrackerHandler {
                 val service = getAppTrackerService(baseUrl)
                 val batchSize = 25
                 val batches = appInfoRequests.chunked(batchSize)
-                val createdAppInfos = ArrayList<AppInfoDTO>(selectedApps.size)
+                val createdAppInfos = ArrayList<AppInfoDTO>(metadataTargets.size)
                 Log.d("Blueprint-AppTracker", "Uploading metadata in ${batches.size} batch(es)")
 
                 batches.forEachIndexed { index, batch ->
@@ -135,7 +153,7 @@ object AppTrackerHandler {
                 Log.d("Blueprint-AppTracker", "All metadata uploaded, starting icon uploads")
 
                 // Step 2: Upload icons in parallel (with throttling via limitedParallelism)
-                val uploadResults = selectedApps.map { app ->
+                val uploadResults = metadataTargets.map { app ->
                     async {
                         val mainActivity = app.component.extractMainActivity()
                         val appInfoId = appInfoIdByComponent[app.packageName to mainActivity]
@@ -158,8 +176,10 @@ object AppTrackerHandler {
                     return@withContext false to "Some icons failed to upload: $errorMsg"
                 }
 
-                Log.d("Blueprint-AppTracker", "All ${selectedApps.size} icons uploaded successfully")
+                Log.d("Blueprint-AppTracker", "All ${metadataTargets.size} icon(s) uploaded successfully")
                 true to null
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: HttpException) {
                 val errorMsg = "HTTP Error: ${e.code()} - ${e.message()}"
                 Log.e("Blueprint-AppTracker", errorMsg, e)
@@ -238,6 +258,8 @@ object AppTrackerHandler {
 
             Log.d("Blueprint-AppTracker", "Successfully uploaded and confirmed icon for ${app.packageName}")
             true to null
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             val errorMsg = "Failed to upload icon for ${app.packageName}: ${e.message}"
             Log.e("Blueprint-AppTracker", errorMsg, e)
@@ -245,3 +267,16 @@ object AppTrackerHandler {
         }
     }
 }
+
+internal fun selectAppTrackerMetadataTargets(selectedApps: List<RequestApp>): List<RequestApp> =
+    selectedApps.filter { it.hasExplicitComponent && it.component.contains('/') }
+
+internal fun selectAppTrackerIconUploadTargets(selectedApps: List<RequestApp>): List<RequestApp> =
+    selectedApps.groupBy { it.packageName }
+        .values
+        .map { entries ->
+            entries.firstOrNull { !it.isShortcut && it.icon != null }
+                ?: entries.firstOrNull { it.icon != null }
+                ?: entries.firstOrNull { !it.isShortcut }
+                ?: entries.first()
+        }

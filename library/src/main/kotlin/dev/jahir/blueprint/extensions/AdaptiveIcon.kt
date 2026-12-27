@@ -50,7 +50,7 @@ private fun AdaptiveIcon.setRightPath(context: Context? = null) {
     } else setPath(pathOption)
 }
 
-internal fun Drawable.asAdaptive(context: Context? = null): Pair<Drawable?, Boolean> {
+fun Drawable.asAdaptive(context: Context? = null): Pair<Drawable?, Boolean> {
     context ?: return Pair(this, false)
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         (this as? AdaptiveIconDrawable)?.let { ad ->

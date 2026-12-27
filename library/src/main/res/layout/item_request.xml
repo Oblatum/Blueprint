@@ -6,6 +6,10 @@
     style="@style/Widget.Blueprint.RequestCard"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="2dp"
+    android:layout_marginEnd="12dp"
+    android:layout_marginBottom="2dp"
     android:minHeight="?listPreferredItemHeight">
 
     <LinearLayout
@@ -32,18 +36,35 @@
             app:srcCompat="@drawable/ic_na_launcher"
             tools:ignore="ContentDescription" />
 
-        <com.google.android.material.textview.MaterialTextView
-            android:id="@+id/name"
-            style="@style/TextStyle.Frames.Subtitle1"
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
             android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="center_vertical"
-            android:maxLines="1"
-            android:padding="8dp"
-            tools:text="App Name" />
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/name"
+                style="@style/TextStyle.Frames.Subtitle1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                tools:text="App Name" />
+
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/component_name"
+                style="@style/TextStyle.Frames.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:maxLines="1"
+                android:visibility="gone"
+                tools:text=".activities.PeopleActivity" />
+
+        </LinearLayout>
 
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/checkbox"

@@ -5,6 +5,7 @@
  */
 package dev.jahir.blueprint.extensions
 
+import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.util.DisplayMetrics
@@ -19,18 +20,38 @@ import dev.jahir.frames.extensions.resources.hasContent
  * 2. Accessing resources directly from the target app's APK
  * 3. Requesting high-density resources that themes typically don't overlay
  */
-fun Context.getOriginalAppIcon(pkg: String): Drawable? {
+fun Context.getOriginalAppIcon(pkg: String): Drawable? = getOriginalAppIcon(pkg, null)
+
+/**
+ * Retrieves the original icon for a specific launcher component (activity or activity-alias),
+ * falling back to the application icon if the activity does not declare its own icon.
+ */
+fun Context.getOriginalAppIcon(pkg: String, component: String?): Drawable? {
     if (!pkg.hasContent()) return null
 
     return runCatching {
         val packageContext = createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
-        val appInfo = packageManager.getApplicationInfoCompat(pkg, 0)
+        val activityInfo = component?.let { parseComponentName(it, pkg) }?.let { cn ->
+            runCatching { packageManager.getActivityInfoCompat(cn, 0) }.getOrNull()
+        }
+        val targetActivityInfo = activityInfo?.targetActivity?.takeIf { it.isNotBlank() }?.let { target ->
+            val targetClass = if (target.startsWith(".")) "$pkg$target" else target
+            runCatching {
+                packageManager.getActivityInfoCompat(ComponentName(pkg, targetClass), 0)
+            }.getOrNull()
+        }
+        val appInfo = activityInfo?.applicationInfo
+            ?: packageManager.getApplicationInfoCompat(pkg, 0)
 
-        // Resource IDs to try: icon first, then logo as fallback
+        // Prefer icon resources across activity -> target activity -> application before falling back to logos.
         val resourceIds = listOfNotNull(
+            activityInfo?.icon?.takeIf { it != 0 },
+            targetActivityInfo?.icon?.takeIf { it != 0 },
             appInfo.icon.takeIf { it != 0 },
+            activityInfo?.logo?.takeIf { it != 0 },
+            targetActivityInfo?.logo?.takeIf { it != 0 },
             appInfo.logo.takeIf { it != 0 }
-        )
+        ).distinct()
 
         // Densities from highest to lowest - theme engines typically only overlay default density
         val densities = intArrayOf(

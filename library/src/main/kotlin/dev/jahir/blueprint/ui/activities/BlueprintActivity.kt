@@ -6,20 +6,26 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import androidx.annotation.IdRes
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import dev.jahir.blueprint.BuildConfig
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.BlueprintPreferences
 import dev.jahir.blueprint.data.models.Icon
+import dev.jahir.blueprint.data.models.Launcher
 import dev.jahir.blueprint.data.models.RequestApp
 import dev.jahir.blueprint.data.requests.RequestCallback
 import dev.jahir.blueprint.data.requests.RequestState
 import dev.jahir.blueprint.data.requests.RequestStateManager
 import dev.jahir.blueprint.data.requests.SendIconRequest
+import dev.jahir.blueprint.data.requests.ShortcutScanSource
+import dev.jahir.blueprint.data.requests.ShortcutScanSummary
 import dev.jahir.blueprint.data.viewmodels.HomeViewModel
 import dev.jahir.blueprint.data.viewmodels.IconsCategoriesViewModel
 import dev.jahir.blueprint.data.viewmodels.RequestsViewModel
@@ -40,6 +46,9 @@ import dev.jahir.blueprint.ui.fragments.ApplyFragment
 import dev.jahir.blueprint.ui.fragments.HomeFragment
 import dev.jahir.blueprint.ui.fragments.IconsCategoriesFragment
 import dev.jahir.blueprint.ui.fragments.RequestFragment
+import dev.jahir.blueprint.ui.fragments.smoothScrollToTopSmart
+import dev.jahir.blueprint.ui.fragments.updateItemsPreservingSearch
+import dev.jahir.blueprint.ui.fragments.dialogs.ChangelogBottomSheetDialogFragment
 import dev.jahir.blueprint.ui.fragments.dialogs.IconDialog
 import dev.jahir.frames.extensions.context.boolean
 import dev.jahir.frames.extensions.context.findView
@@ -71,6 +80,15 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     open val isDebug: Boolean = BuildConfig.DEBUG
 
+    /** Set to true when a subclass mounts its own full UI shell instead of Blueprint XML chrome. */
+    protected open val useCustomContentShell: Boolean = false
+
+    protected val currentDefaultLauncher: Launcher?
+        get() = defaultLauncher
+
+    protected val blueprintPreferences: BlueprintPreferences
+        get() = blueprintPrefs
+
     override val collectionsFragment: CollectionsFragment? = null
     override val favoritesFragment: WallpapersFragment? = null
 
@@ -98,6 +116,12 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     open val homeFragment: HomeFragment? by lazy { HomeFragment() }
     private val iconsCategoriesFragment: IconsCategoriesFragment by lazy { IconsCategoriesFragment() }
     private val applyFragment: ApplyFragment by lazy { ApplyFragment() }
+    /** Optional row above categories in normal browsing. External pickers never receive it. */
+    open fun createIconsHeader(): RecyclerView.Adapter<*>? = null
+
+    /** Optional footer below the request list (in addition to XML-configured request_extra_* channels). */
+    open fun createRequestFooter(): RecyclerView.Adapter<*>? = null
+
     open val requestFragment: RequestFragment? by lazy { RequestFragment() }
 
     open val homeViewModel: HomeViewModel? by lazyViewModel()
@@ -107,56 +131,96 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     internal val fabBtn: ExtendedFloatingActionButton? by findView(R.id.fab_btn)
     private var iconDialog: IconDialog? = null
+    private var changelogDialog: ChangelogBottomSheetDialogFragment? = null
     private var shouldBuildRequest: Boolean = false
 
     private var requestDialog: AlertDialog? = null
+    private var consentDialog: AlertDialog? = null
     private var iconsShapePickerDialog: AlertDialog? = null
+    private var isScanningShortcuts: Boolean = false
+    private var isShowingShortcutScanDialog: Boolean = false
     private val blueprintPrefs: BlueprintPreferences by lazy { BlueprintPreferences(this) }
 
     private var internalMenu: Menu? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        bottomNavigation?.setOnItemSelectedListener {
-            if (isIconsPicker && it.itemId != R.id.icons) false
-            else {
-                updateFab(it.itemId, true) {
-                    val fragmentChanged = changeFragment(it.itemId)
-                    enableOnBackPressedCallback(fragmentChanged && isBackPressedCallbackEnabled())
+        if (!useCustomContentShell) {
+            bottomNavigation?.setOnItemSelectedListener {
+                if (isIconsPicker && it.itemId != R.id.icons) false
+                else {
+                    updateFab(it.itemId, true) {
+                        val fragmentChanged = changeFragment(it.itemId)
+                        enableOnBackPressedCallback(fragmentChanged && isBackPressedCallbackEnabled())
+                    }
+                    true
                 }
-                true
             }
+            bottomNavigation?.setOnItemReselectedListener { item ->
+                scrollTabToTop(item.itemId)
+            }
+            fabBtn?.setOnClickListener { onFabClick() }
         }
-        fabBtn?.setOnClickListener { onFabClick() }
 
         wallpapersViewModel.observeWallpapers(this) {
-            wallpapersFragment?.updateItems(ArrayList(it))
-            homeFragment?.updateWallpapersCount(it.size)
+            if (!useCustomContentShell) {
+                wallpapersFragment?.updateItems(ArrayList(it))
+                homeFragment?.updateWallpapersCount(it.size)
+            }
             homeViewModel?.postWallpapersCount(it.size)
         }
         templatesViewModel.observe(this) { components ->
             onTemplatesLoaded(components)
             val kustomCount = components.filter { it.type != Component.Type.UNKNOWN }.size
-            homeFragment?.updateKustomCount(kustomCount)
+            if (!useCustomContentShell) homeFragment?.updateKustomCount(kustomCount)
             homeViewModel?.postKustomCount(kustomCount)
         }
         iconsViewModel.observe(this) {
-            iconsCategoriesFragment.updateItems(it)
-            homeFragment?.updateIconsCount(iconsViewModel.iconsCount)
+            if (!useCustomContentShell) {
+                iconsCategoriesFragment.updateItemsPreservingSearch(it)
+                homeFragment?.updateIconsCount(iconsViewModel.iconsCount)
+            }
             homeViewModel?.postIconsCount(iconsViewModel.iconsCount)
         }
         requestsViewModel?.requestsCallback = this
-        requestsViewModel?.observeAppsToRequest(this) { requestFragment?.updateItems(it) }
-        requestsViewModel?.observeSelectedApps(this) {
-            updateFabText()
-            requestFragment?.updateSelectedApps(it)
-        }
+        if (!useCustomContentShell) {
+            requestsViewModel?.observeAppsToRequest(this) { requestFragment?.updateItemsPreservingSearch(it) }
+            requestsViewModel?.observeAdaptationCoverage(this) { coverage ->
+                homeFragment?.updateAdaptationCoverage(coverage)
+                applyFragment.updateAdaptationCoverage(coverage)
+                requestFragment?.updateAdaptationCoverage(coverage)
+            }
+            requestsViewModel?.observeSelectedApps(this) {
+                updateFabText()
+                requestFragment?.updateSelectedApps(it)
+            }
+            requestsViewModel?.observeShortcutScanRunning(this) { running ->
+                val wasScanning = isScanningShortcuts
+                isScanningShortcuts = running
+                if (running) {
+                    if (requestDialog?.isShowing != true) {
+                        showRequestDialog(showOK = false) {
+                            message(R.string.scanning_shortcuts_dialog)
+                            cancelable(false)
+                        }
+                        isShowingShortcutScanDialog = true
+                    }
+                } else if (wasScanning && isShowingShortcutScanDialog) {
+                    dismissRequestDialog()
+                }
+            }
+            requestsViewModel?.observeShortcutScanSummary(this) { summary ->
+                isScanningShortcuts = false
+                isShowingShortcutScanDialog = false
+                handleShortcutScanSummary(summary)
+            }
 
-        homeViewModel?.observeCounters(this, homeFragment)
-        homeViewModel?.observeIconsPreviewList(this) { homeFragment?.updateIconsPreview(it) }
-        homeViewModel?.observeHomeItems(this) { homeFragment?.updateHomeItems(it) }
+            homeViewModel?.observeCounters(this, homeFragment)
+            homeViewModel?.observeIconsPreviewList(this) { homeFragment?.updateIconsPreview(it) }
+            homeViewModel?.observeHomeItems(this) { homeFragment?.updateHomeItems(it) }
+            homeFragment?.showDonation(isBillingClientReady && getDonationItemsIds().isNotEmpty())
+        }
         homeViewModel?.loadHomeItems()
-        homeFragment?.showDonation(isBillingClientReady && getDonationItemsIds().isNotEmpty())
 
         loadIconsCategories()
         if (isIconsPicker) {
@@ -173,8 +237,24 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         bottomNavigation?.setSelectedItemId(itemId, true)
     }
 
+    private fun scrollTabToTop(itemId: Int) {
+        when (itemId) {
+            R.id.home -> homeFragment?.scrollToTopSmoothly()
+            R.id.icons -> iconsCategoriesFragment.scrollToTopSmoothly()
+            R.id.apply -> applyFragment.scrollToTopSmoothly()
+            R.id.request -> requestFragment?.scrollToTopSmoothly()
+            R.id.wallpapers -> wallpapersFragment?.recyclerView?.smoothScrollToTopSmart(jumpThreshold = 24, jumpAnchor = 16)
+        }
+        (findViewById<View>(R.id.toolbar)?.parent as? AppBarLayout)?.setExpanded(true, true)
+    }
+
     override fun handleOnBackPressed() {
-        if (currentItemId != initialItemId) selectNavigationItem(initialItemId)
+        val searchItem = internalMenu?.findItem(dev.jahir.frames.R.id.search)
+        if (searchItem?.isActionViewExpanded == true) {
+            searchItem.collapseActionView()
+            return
+        }
+        if (!isIconsPicker && currentItemId != initialItemId) selectNavigationItem(initialItemId)
         else super.handleOnBackPressed()
     }
 
@@ -182,6 +262,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         val created = super.onCreateOptionsMenu(menu)
         menu.findItem(R.id.templates)?.isVisible = templatesViewModel.components.isNotEmpty()
         menu.findItem(R.id.select_all)?.isVisible = currentItemId == R.id.request
+        menu.findItem(R.id.scan_shortcuts)?.isVisible = currentItemId == R.id.request
         menu.findItem(R.id.icons_shape)?.isVisible =
             currentItemId == R.id.icons && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     && boolean(R.bool.includes_adaptive_icons)
@@ -192,8 +273,13 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         var shouldCallSuper = true
         when (item.itemId) {
+            R.id.changelog -> {
+                shouldCallSuper = false
+                showBlueprintChangelog()
+            }
             R.id.icons_shape -> showIconsShapePickerDialog()
             R.id.select_all -> toggleSelectAll()
+            R.id.scan_shortcuts -> startShortcutScan(allowHiddenMainFallback = false)
             R.id.templates -> startActivity(Intent(this, BlueprintKuperActivity::class.java))
             R.id.help -> startActivity(Intent(this, HelpActivity::class.java))
             R.id.settings -> {
@@ -210,6 +296,10 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     }
 
     internal fun clickMenuItem(@IdRes itemId: Int) {
+        if (itemId == R.id.changelog) {
+            showBlueprintChangelog()
+            return
+        }
         internalMenu?.findItem(itemId)?.let { onOptionsItemSelected(it) }
     }
 
@@ -223,7 +313,9 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         super.onDestroy()
         dismissIconsShapesDialog()
         dismissRequestDialog()
+        dismissConsentDialog()
         dismissIconDialog()
+        dismissChangelogDialog()
         homeViewModel?.destroy(this)
         iconsViewModel.destroy(this)
         templatesViewModel.destroy(this)
@@ -232,13 +324,81 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     private fun dismissIconDialog() {
         try {
-            iconDialog?.dismiss()
+            iconDialog?.dismissAllowingStateLoss()
             iconDialog = null
+            (supportFragmentManager.findFragmentByTag(IconDialog.TAG) as? IconDialog)
+                ?.dismissAllowingStateLoss()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun dismissChangelogDialog() {
+        try {
+            changelogDialog?.dismissAllowingStateLoss()
+            changelogDialog = null
+            (supportFragmentManager.findFragmentByTag(ChangelogBottomSheetDialogFragment.TAG) as? ChangelogBottomSheetDialogFragment)
+                ?.dismissAllowingStateLoss()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun showBlueprintChangelog() {
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
+        if (isBlueprintChangelogShowing()) return
+        dismissChangelogDialog()
+        runCatching { supportFragmentManager.executePendingTransactions() }
+        changelogDialog = ChangelogBottomSheetDialogFragment.create().also {
+            it.show(this)
+            runCatching { supportFragmentManager.executePendingTransactions() }
+        }
+    }
+
+    protected fun isBlueprintChangelogShowing(): Boolean {
+        val existing = supportFragmentManager.findFragmentByTag(ChangelogBottomSheetDialogFragment.TAG)
+        return existing is ChangelogBottomSheetDialogFragment &&
+            !existing.isRemoving &&
+            !existing.hasBeenDismissed
+    }
+
+    internal fun dispatchChangelogDismissed() {
+        changelogDialog = null
+        onChangelogDismissed()
+    }
+
+    protected open fun onChangelogDismissed() {}
+
+    internal fun currentIconCatalogByResId(): Map<Int, Icon> {
+        val fromFragment = iconsCategoriesFragment.currentCatalogByResId()
+        if (fromFragment.isNotEmpty()) return fromFragment
+        val map = HashMap<Int, Icon>()
+        iconsViewModel.iconsCategories.forEach { cat ->
+            cat.getIcons().forEach { icon -> map.putIfAbsent(icon.resId, icon) }
+        }
+        return map
+    }
+
+    internal fun openRecentChangelogIcons(versionTitle: String?) {
+        val searchItem = internalMenu?.findItem(dev.jahir.frames.R.id.search)
+        if (searchItem?.isActionViewExpanded == true) {
+            searchItem.collapseActionView()
+        }
+        internalDoSearch("", true)
+        iconsCategoriesFragment.openRecentRelease(versionTitle)
+        if (currentItemId != R.id.icons) {
+            selectNavigationItem(R.id.icons)
+        }
+    }
+
+    private fun dismissConsentDialog() {
+        try {
+            consentDialog?.dismiss()
+            consentDialog = null
         } catch (_: Exception) {
         }
     }
 
     private fun dismissRequestDialog() {
+        isShowingShortcutScanDialog = false
         try {
             requestDialog?.dismiss()
             requestDialog = null
@@ -264,19 +424,24 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
             else -> super.getToolbarTitleForItem(itemId)
         }
 
-    override fun getNextFragment(itemId: Int): Pair<Pair<String?, Fragment?>?, Boolean>? =
-        when (itemId) {
+    override fun getNextFragment(itemId: Int): Pair<Pair<String?, Fragment?>?, Boolean>? {
+        if (itemId != currentItemId) {
+            internalDoSearch("", true)
+        }
+        return when (itemId) {
             R.id.home -> Pair(Pair(HomeFragment.TAG, homeFragment), true)
             R.id.icons -> Pair(Pair(IconsCategoriesFragment.TAG, iconsCategoriesFragment), true)
             R.id.apply -> Pair(Pair(ApplyFragment.TAG, applyFragment), true)
             R.id.request -> Pair(Pair(RequestFragment.TAG, requestFragment), true)
             else -> super.getNextFragment(itemId)
         }
+    }
 
     override fun internalOnPermissionsGranted(permission: String) {
         super.internalOnPermissionsGranted(permission)
         if (permission == Manifest.permission.WRITE_EXTERNAL_STORAGE) {
-            homeFragment?.updateWallpaper()
+            if (!useCustomContentShell) homeFragment?.updateWallpaper()
+            onWallpaperPermissionGranted()
             if (shouldBuildRequest) buildRequest()
         }
     }
@@ -296,15 +461,51 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     }
 
     override fun getLayoutRes(): Int = R.layout.activity_blueprint
-    override val initialFragmentTag: String =
-        if (isIconsPicker) IconsCategoriesFragment.TAG else HomeFragment.TAG
-    override val initialItemId: Int = if (isIconsPicker) R.id.icons else R.id.home
+    override val initialFragmentTag: String
+        get() = if (isIconsPicker) IconsCategoriesFragment.TAG else HomeFragment.TAG
+    override val initialItemId: Int
+        get() = if (isIconsPicker) R.id.icons else R.id.home
     override fun getMenuRes(): Int =
         if (isIconsPicker) dev.jahir.frames.R.menu.toolbar_menu_simple
         else R.menu.blueprint_toolbar_menu
 
     override fun shouldLoadCollections(): Boolean = false
     override fun shouldLoadFavorites(): Boolean = false
+
+    protected open fun onWallpaperPermissionGranted() {}
+
+    protected fun triggerQuickApply() {
+        executeLauncherIntent(defaultLauncher)
+    }
+
+    protected fun triggerSendIconRequest() {
+        shouldBuildRequest = true
+        requestStoragePermission()
+    }
+
+    protected fun triggerToggleSelectAll() {
+        toggleSelectAll()
+    }
+
+    protected fun openHelpActivity() {
+        startActivity(Intent(this, HelpActivity::class.java))
+    }
+
+    protected fun openAboutActivity() {
+        startActivity(Intent(this, BlueprintAboutActivity::class.java))
+    }
+
+    protected fun openTemplatesActivity() {
+        startActivity(Intent(this, BlueprintKuperActivity::class.java))
+    }
+
+    protected fun refreshIconsShape() {
+        notifyIconShapeChanged()
+    }
+
+    protected fun refreshHomeWallpaper() {
+        if (!useCustomContentShell) homeFragment?.updateWallpaper()
+    }
 
     internal fun repostCounters() {
         homeViewModel?.repostCounters()
@@ -340,14 +541,20 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     }
 
     private fun notifyIconShapeChanged() {
+        if (useCustomContentShell) return
         iconsCategoriesFragment.notifyShapeChange()
         homeFragment?.notifyShapeChange()
     }
 
     internal fun showIconDialog(icon: Icon?) {
+        showIconDialog(icon, null)
+    }
+
+    internal fun showIconDialog(icon: Icon?, categoryTitle: String?) {
         icon ?: return
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
         dismissIconDialog()
-        iconDialog = IconDialog.create(icon)
+        iconDialog = IconDialog.create(icon, categoryTitle)
         iconDialog?.show(this)
     }
 
@@ -368,14 +575,75 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         if (currentState.state == RequestState.State.TIME_LIMITED) {
             onRequestLimited(currentState)
         } else {
-            if (requestsViewModel?.toggleSelectAll() == true)
+            if (requestsViewModel?.toggleSelectAll() == true && !useCustomContentShell)
                 requestFragment?.updateSelectedApps(requestsViewModel?.selectedApps)
         }
     }
 
+    private fun startShortcutScan(allowHiddenMainFallback: Boolean) {
+        val vm = requestsViewModel ?: return
+        if (isScanningShortcuts || vm.isShortcutScanRunning) return
+        vm.scanPinnedShortcuts(
+            allowHiddenMainFallback = allowHiddenMainFallback,
+            debug = isDebug,
+        )
+    }
+
+    private fun handleShortcutScanSummary(summary: ShortcutScanSummary) {
+        if (isFinishing || isDestroyed) return
+        when (summary.source) {
+            ShortcutScanSource.DUMPSYS_ROOT -> {
+                showRequestDialog {
+                    title(R.string.scan_shortcuts)
+                    message(
+                        when {
+                            summary.addedCount > 0 ->
+                                string(R.string.scan_shortcuts_added, summary.addedCount.toString())
+
+                            summary.totalFoundCount > 0 ->
+                                string(
+                                    R.string.scan_shortcuts_all_themed,
+                                    summary.totalFoundCount.toString()
+                                )
+
+                            else ->
+                                string(R.string.scan_shortcuts_none)
+                        }
+                    )
+                }
+            }
+
+            ShortcutScanSource.HIDDEN_MAIN_FALLBACK -> {
+                showRequestDialog {
+                    title(R.string.scan_hidden_entries)
+                    message(
+                        if (summary.addedCount > 0) {
+                            string(R.string.scan_hidden_entries_added, summary.addedCount.toString())
+                        } else {
+                            string(R.string.scan_hidden_entries_none)
+                        }
+                    )
+                }
+            }
+
+            ShortcutScanSource.UNAVAILABLE -> {
+                showRequestDialog(showOK = false) {
+                    title(R.string.scan_shortcuts)
+                    message(R.string.scan_shortcuts_root_unavailable)
+                    positiveButton(R.string.scan_hidden_entries) {
+                        it.dismiss()
+                        startShortcutScan(allowHiddenMainFallback = true)
+                    }
+                    neutralButton(android.R.string.cancel)
+                }
+            }
+        }
+    }
+
     private fun updateFabText(itemId: Int = currentItemId) {
-        when (itemId) {
-            initialItemId -> {
+        if (useCustomContentShell) return
+        when {
+            !isIconsPicker && itemId == initialItemId -> {
                 val canShowText = boolean(R.bool.show_quick_apply_text, true)
                 val customText = string(R.string.quick_apply_custom_text)
                 val defText = string(R.string.quick_apply)
@@ -387,7 +655,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
                 )
             }
 
-            R.id.request -> {
+            !isIconsPicker && itemId == R.id.request -> {
                 val selectedAppsCount = requestsViewModel?.selectedApps?.size ?: 0
                 fabBtn?.setup(
                     string(
@@ -417,6 +685,10 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         force: Boolean = false,
         afterHidden: () -> Unit = {}
     ) {
+        if (useCustomContentShell) {
+            afterHidden()
+            return
+        }
         if (itemId != currentItemId || force) {
             if (fabBtn?.isVisible == true) {
                 fabBtn?.hide(object : ExtendedFloatingActionButton.OnChangedCallback() {
@@ -431,6 +703,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     }
 
     private fun onFabClick() {
+        if (isIconsPicker) return
         when (currentItemId) {
             initialItemId -> executeLauncherIntent(defaultLauncher)
             R.id.request -> {
@@ -449,7 +722,9 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     override fun onBillingClientReady() {
         super.onBillingClientReady()
-        homeFragment?.showDonation(isBillingClientReady && getDonationItemsIds().isNotEmpty())
+        if (!useCustomContentShell) {
+            homeFragment?.showDonation(isBillingClientReady && getDonationItemsIds().isNotEmpty())
+        }
     }
 
     override val snackbarAnchorId: Int
@@ -459,6 +734,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         showOK: Boolean = true,
         options: MaterialAlertDialogBuilder.() -> MaterialAlertDialogBuilder
     ) {
+        if (isFinishing || isDestroyed) return
         dismissRequestDialog()
         requestDialog = mdDialog {
             options().apply {
@@ -550,25 +826,40 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         super.onRequestEmailIntent(intent)
         requestsViewModel?.deselectAll()
         dismissRequestDialog()
-        startActivity(intent)
+        if (intent == null) return
+        runCatching { startActivity(intent) }.onFailure {
+            showRequestDialog {
+                title(R.string.request)
+                message(R.string.requests_upload_error_unknown)
+            }
+        }
     }
 
     open fun onTemplatesLoaded(templates: ArrayList<Component>) {
         invalidateOptionsMenu()
     }
 
-    internal fun showConsentDisclaimer(onConsentAccepted: () -> Unit = { }) {
-        if (blueprintPrefs.iconsRequestConsentAccepted) onConsentAccepted()
-        else {
-            mdDialog {
+    open fun showConsentDisclaimer(onConsentAccepted: () -> Unit = { }) {
+        if (blueprintPrefs.iconsRequestConsentAccepted) {
+            onConsentAccepted()
+        } else {
+            if (isFinishing || isDestroyed || consentDialog?.isShowing == true) return
+            dismissConsentDialog()
+            consentDialog = mdDialog {
                 title(R.string.icon_request_consent_title)
                 message(string(R.string.icon_request_consent, context.getAppName()))
                 positiveButton(R.string.icon_request_consent_accept) {
                     blueprintPrefs.iconsRequestConsentAccepted = true
+                    consentDialog = null
                     onConsentAccepted()
                 }
-                neutralButton(R.string.icon_request_consent_deny)
-            }.show()
+                neutralButton(R.string.icon_request_consent_deny) {
+                    consentDialog = null
+                }
+            }.apply {
+                setOnDismissListener { consentDialog = null }
+                show()
+            }
         }
     }
 

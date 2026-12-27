@@ -13,6 +13,7 @@ open class HomeGridSpacingItemDecoration(
 
     override fun internalOffsetsSetup(outRect: Rect, view: View, parent: RecyclerView) {
         val absolutePosition = parent.getChildAdapterPosition(view)
+        if (absolutePosition == RecyclerView.NO_POSITION) return
         val adapter = (parent.adapter as? HomeAdapter)
         val showOverview = adapter?.showOverview == true
         val actualPosition = adapter?.getRelativePosition(absolutePosition)
@@ -20,17 +21,31 @@ open class HomeGridSpacingItemDecoration(
         val section = actualPosition?.section() ?: 0
 
         if (section == HomeAdapter.OVERVIEW_SECTION && relativePosition >= 0 && showOverview) {
-            val column = relativePosition % spanCount
-            outRect.left = spacing - column * spacing / spanCount
-            outRect.right = (column + 1) * spacing / spanCount
+            val hasCoverage = adapter.hasCoverageRow
+            if (hasCoverage && relativePosition == 0) {
+                outRect.left = 0
+                outRect.right = 0
+                return
+            }
 
-            val isInFirstRow = relativePosition < spanCount
-            val rowCount = adapter.getItemCount(HomeAdapter.OVERVIEW_SECTION) / spanCount
-            val currentRow = ((relativePosition + 1) / spanCount) - column
+            val counterPos = if (hasCoverage) relativePosition - 1 else relativePosition
+            val counterCount = (adapter.getItemCount(HomeAdapter.OVERVIEW_SECTION) - if (hasCoverage) 1 else 0)
+                .coerceAtLeast(1)
+            val column = counterPos % spanCount
+            val edge = spacing * 2
+            val gutter = (spacing * 5) / 4
+            val spanDiff = 2 * edge - gutter
+            val startInset = edge - column * spanDiff / spanCount
+            val endInset = (column + 1) * spanDiff / spanCount - (edge - gutter)
+            val isRtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            outRect.left = if (isRtl) endInset else startInset
+            outRect.right = if (isRtl) startInset else endInset
+
+            val rowCount = (counterCount + spanCount - 1) / spanCount
+            val currentRow = counterPos / spanCount
             val isInLastRow = currentRow >= (rowCount - 1)
 
-            if (relativePosition < spanCount && !isInFirstRow) outRect.top = spacing
-            if (!isInLastRow) outRect.bottom = spacing
+            if (!isInLastRow) outRect.bottom = gutter
         }
     }
 }

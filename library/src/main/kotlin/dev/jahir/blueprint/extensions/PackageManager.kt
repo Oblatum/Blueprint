@@ -1,10 +1,19 @@
 package dev.jahir.blueprint.extensions
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
+
+fun PackageManager.getActivityInfoCompat(component: ComponentName, flags: Int = 0): ActivityInfo =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getActivityInfo(component, PackageManager.ComponentInfoFlags.of(flags.toLong()))
+    } else {
+        @Suppress("DEPRECATION") getActivityInfo(component, flags)
+    }
 
 fun PackageManager.getApplicationInfoCompat(pkg: String, flags: Int = 0): ApplicationInfo =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

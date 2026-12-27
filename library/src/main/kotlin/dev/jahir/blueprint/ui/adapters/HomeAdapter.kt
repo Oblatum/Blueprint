@@ -8,6 +8,7 @@ import com.afollestad.sectionedrecyclerview.SectionedRecyclerViewAdapter
 import com.afollestad.sectionedrecyclerview.SectionedViewHolder
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.listeners.HomeItemsListener
+import dev.jahir.blueprint.data.models.AdaptationCoverage
 import dev.jahir.blueprint.data.models.Counter
 import dev.jahir.blueprint.data.models.HomeItem
 import dev.jahir.blueprint.data.models.HomeMenuItem
@@ -18,6 +19,7 @@ import dev.jahir.blueprint.data.models.WallpapersCounter
 import dev.jahir.blueprint.ui.viewholders.AppLinkViewHolder
 import dev.jahir.blueprint.ui.viewholders.CounterViewHolder
 import dev.jahir.blueprint.ui.viewholders.HomeActionsViewHolder
+import dev.jahir.blueprint.ui.viewholders.HomeCoverageViewHolder
 import dev.jahir.blueprint.ui.viewholders.IconsPreviewViewHolder
 import dev.jahir.blueprint.ui.viewholders.MenuItemViewHolder
 import dev.jahir.frames.extensions.views.gone
@@ -70,7 +72,7 @@ class HomeAdapter(
     var wallpaper: Drawable? = null
         @SuppressLint("NotifyDataSetChanged")
         set(value) {
-            if (field != null) return
+            if (field == value) return
             field = value
             notifyDataSetChanged()
         }
@@ -120,6 +122,25 @@ class HomeAdapter(
             field = value
             notifyDataSetChanged()
         }
+
+    var showCoverage: Boolean = true
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (value == field) return
+            field = value
+            notifyDataSetChanged()
+        }
+
+    var adaptationCoverage: AdaptationCoverage = AdaptationCoverage()
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (value == field) return
+            field = value
+            notifyDataSetChanged()
+        }
+
+    internal val hasCoverageRow: Boolean
+        get() = showOverview && showCoverage && adaptationCoverage.hasData
 
     private val counters: List<Counter>
         get() = if (showOverview) {
@@ -171,6 +192,7 @@ class HomeAdapter(
                     )
                 )
 
+            VIEW_TYPE_COVERAGE -> HomeCoverageViewHolder(parent.inflate(R.layout.item_home_coverage))
             OVERVIEW_SECTION -> CounterViewHolder(parent.inflate(R.layout.item_counter))
             MORE_APPS_SECTION, USEFUL_LINKS_SECTION ->
                 AppLinkViewHolder(parent.inflate(R.layout.item_home_app_link))
@@ -191,7 +213,7 @@ class HomeAdapter(
             (holder as? SectionHeaderViewHolder)?.let {
                 when (section) {
                     OVERVIEW_SECTION -> it.bind(R.string.overview, 0, false)
-                    MORE_APPS_SECTION -> it.bind(R.string.more_apps, 0, counters.isNotEmpty())
+                    MORE_APPS_SECTION -> it.bind(R.string.more_apps, 0, counters.isNotEmpty() || hasCoverageRow)
                     USEFUL_LINKS_SECTION ->
                         it.bind(R.string.useful_links, 0, showOverview || appItems.isNotEmpty())
 
@@ -211,7 +233,9 @@ class HomeAdapter(
     ) {
         (holder as? IconsPreviewViewHolder)?.bind(iconsPreviewList, wallpaper, listener)
         (holder as? HomeActionsViewHolder)?.bind(showDonateButton, listener)
-        (holder as? CounterViewHolder)?.bind(counters.getOrNull(relativePosition), listener)
+        (holder as? HomeCoverageViewHolder)?.bind(adaptationCoverage, listener)
+        val counterOffset = if (hasCoverageRow) 1 else 0
+        (holder as? CounterViewHolder)?.bind(counters.getOrNull(relativePosition - counterOffset), listener)
         (holder as? AppLinkViewHolder)?.bind(
             if (section == MORE_APPS_SECTION) appItems.getOrNull(relativePosition)
             else linkItems.getOrNull(relativePosition), listener
@@ -223,7 +247,7 @@ class HomeAdapter(
     override fun getItemCount(section: Int): Int = when (section) {
         ICONS_PREVIEW_SECTION -> 1
         ACTIONS_SECTION -> if (showActions) 1 else 0
-        OVERVIEW_SECTION -> if (showOverview) counters.size else 0
+        OVERVIEW_SECTION -> if (showOverview) counters.size + (if (hasCoverageRow) 1 else 0) else 0
         MORE_APPS_SECTION -> appItems.size
         USEFUL_LINKS_SECTION -> linkItems.size
         MENU_SECTION -> menu.size
@@ -233,7 +257,8 @@ class HomeAdapter(
     override fun getSectionCount(): Int = if (showMenu) SECTION_COUNT else SECTION_COUNT - 1
 
     override fun getItemViewType(section: Int, relativePosition: Int, absolutePosition: Int): Int =
-        section
+        if (section == OVERVIEW_SECTION && hasCoverageRow && relativePosition == 0) VIEW_TYPE_COVERAGE
+        else section
 
     override fun getRowSpan(
         fullSpanSize: Int,
@@ -241,7 +266,9 @@ class HomeAdapter(
         relativePosition: Int,
         absolutePosition: Int
     ): Int =
-        if (section == OVERVIEW_SECTION && showOverview) 1
+        if (section == OVERVIEW_SECTION && showOverview) {
+            if (hasCoverageRow && relativePosition == 0) 2 else 1
+        }
         else if (section == MENU_SECTION) 1
         else 2
 
@@ -253,5 +280,6 @@ class HomeAdapter(
         private const val MORE_APPS_SECTION = 3
         private const val USEFUL_LINKS_SECTION = 4
         private const val MENU_SECTION = 5
+        private const val VIEW_TYPE_COVERAGE = 102
     }
 }

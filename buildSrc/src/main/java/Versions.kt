@@ -12,6 +12,7 @@ object Versions {
     // App
     const val minSdk = 24
     const val targetSdk = 37
+    const val buildTools = "37.0.0"
 
     // Kuper
     const val kuper = "2.7.0"

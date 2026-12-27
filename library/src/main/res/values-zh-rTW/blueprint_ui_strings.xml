@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adaptation_coverage_title">本機適配度</string>
+    <string name="adaptation_coverage_summary">已適配 %1$d 款 · 共 %2$d 款應用</string>
+    <string name="adaptation_coverage_missing">待適配 %1$d</string>
+    <string name="adaptation_coverage_all_done">已全部適配</string>
+
+    <string name="icon_library_count_unit">%1$s 枚圖示</string>
+    <string name="icon_library_category_count">%1$d 個分類</string>
+    <string name="icon_library_seg_item">%1$s %2$d</string>
+
+    <string name="icon_preview_themed_label">圖示包</string>
+    <string name="icon_preview_original_label">原版</string>
+    <string name="icon_stage_light">淺色</string>
+    <string name="icon_stage_dark">深色</string>
+    <string name="icon_stage_wallpaper">桌布</string>
+    <string name="icon_status_installed">已安裝</string>
+    <string name="icon_action_open_app">開啟應用</string>
+    <string name="icon_action_view_store">商店檢視</string>
+    <string name="icon_action_go_to_store">前往應用商店</string>
+
+    <string name="icon_cat_all">全部</string>
+    <string name="icon_cat_recent">最新更新</string>
+    <string name="icon_cat_system">系統</string>
+    <string name="icon_cat_system_all">全部系統</string>
+    <string name="icon_cat_basic">通用</string>
+    <string name="icon_cat_xiaomi">小米</string>
+    <string name="icon_cat_samsung">三星</string>
+    <string name="icon_cat_huawei">華為</string>
+    <string name="icon_cat_oneplus">一加</string>
+    <string name="icon_cat_other_systems">其他</string>
+    <string name="icon_cat_dynamic">動態圖示</string>
+    <string name="icon_cat_social">社交</string>
+    <string name="icon_cat_media">影音</string>
+    <string name="icon_cat_tools">工具</string>
+    <string name="icon_cat_geek">極客</string>
+    <string name="icon_cat_life">生活</string>
+    <string name="icon_cat_finance">金融</string>
+    <string name="icon_cat_reading">閱讀</string>
+    <string name="icon_cat_games">遊戲</string>
+    <string name="icon_cat_icon_packs">圖示包</string>
+    <string name="icon_cat_other">其他</string>
+    <string name="changelog_added_count">新增 %1$d</string>
+    <string name="changelog_updated_count">翻新 %1$d</string>
+    <string name="changelog_all_count">全部 %1$d</string>
+    <string name="changelog_view_icons">檢視本版全部 %1$d 枚圖示</string>
+    <string name="changelog_view_full">完整日誌</string>
+    <string name="changelog_empty">暫無更新日誌</string>
+
+    <string name="apply_now">立即套用</string>
+    <string name="apply_action_short">套用</string>
+    <string name="apply_get_action">取得</string>
+    <string name="apply_badge_current_launcher">目前桌面</string>
+    <string name="apply_badge_system_module">已安裝 · 系統模組</string>
+    <string name="apply_badge_installed">已安裝</string>
+    <string name="apply_badge_planned">計畫中</string>
+    <string name="apply_badge_coming_soon">敬請期待</string>
+    <string name="apply_desc_coverage_replace">將替換本機 %1$d 款應用圖示（%2$d%%）</string>
+    <string name="apply_desc_hyperchanger">前往桌面圖示自訂頁套用 %1$s</string>
+    <string name="apply_desc_gip">透過 Xposed 全域套用 %1$s</string>
+    <string name="apply_desc_launcher">直接將 %1$s 套用到此啟動器</string>
+    <string name="apply_desc_unsupported">此啟動器暫不支援圖示包</string>
+    <string name="apply_empty_hero_title">暫未偵測到支援的啟動器</string>
+    <string name="apply_empty_hero_desc">可安裝下方系統圖示模組或第三方啟動器後套用</string>
+    <string name="apply_section_other_installed">其他已安裝</string>
+    <string name="apply_section_theme_stores">系統主題商店</string>
+    <string name="apply_section_system_modules">系統適配方案</string>
+    <string name="apply_section_third_party">第三方啟動器</string>
+    <string name="apply_theme_xiaomi">小米主題</string>
+    <string name="apply_theme_xiaomi_sub">小米 / HyperOS 官方主題商店適配</string>
+    <string name="apply_theme_oppo">OPPO 主題</string>
+    <string name="apply_theme_oppo_sub">OPPO / 一加 / ColorOS 主題商店適配</string>
+    <string name="apply_theme_huawei">華為主題</string>
+    <string name="apply_theme_huawei_sub">華為 / 榮耀官方主題商店適配</string>
+    <string name="apply_planned_toast">%1$s 適配正在計畫中，敬請期待</string>
+    <string name="apply_coming_soon_toast">%1$s 暫未適配，敬請期待</string>
+    <string name="apply_module_hyperchanger_sub">HyperOS 桌面圖示自訂模組</string>
+    <string name="apply_module_gip_sub">全系統全域圖示包模組</string>
+
+    <string name="request_pending_title">待適配 %1$d 款應用</string>
+    <string name="request_coverage_covered">已覆蓋 %1$d%%</string>
+    <string name="request_selected_coverage">已選 %1$d / %2$d · 覆蓋 %3$d%%</string>
+    <string name="request_pending_coverage">待適配 %1$d 款 · 覆蓋 %2$d%%</string>
+    <string name="scroll_to_top">返回頂部</string>
+</resources>

@@ -16,7 +16,8 @@ enum class Launcher(
     @DrawableRes val icon: Int,
     val isActuallySupported: Boolean = true,
     // No longer on the Play Store, so it is only listed for people who still have it installed
-    val showOnlyIfInstalled: Boolean = false
+    val showOnlyIfInstalled: Boolean = false,
+    val storeUrl: String? = null
 ) {
     ACTION(
         "action",
@@ -46,7 +47,13 @@ enum class Launcher(
         R.drawable.ic_apex,
         showOnlyIfInstalled = true
     ),
-    GIP("gip", "Global Icon Pack", arrayOf("com.richardluo.globalIconPack"), R.drawable.ic_gip),
+    GIP(
+        "gip",
+        "Global Icon Pack",
+        arrayOf("com.richardluo.globalIconPack"),
+        R.drawable.ic_gip,
+        storeUrl = "https://github.com/RichardLuo0/global-icon-pack-android/releases"
+    ),
     GO("go", "Go Launcher", arrayOf("com.gau.go.launcherex"), R.drawable.ic_go),
     GOOGLE_NOW(
         "googlenow",
@@ -68,6 +75,13 @@ enum class Launcher(
         arrayOf("com.mobint.hololauncher.hd"),
         R.drawable.ic_holo_ics,
         showOnlyIfInstalled = true
+    ),
+    HYPERCHANGER(
+        "hyperchanger",
+        "HyperChanger",
+        arrayOf("btm.m.os4.systemuihook"),
+        R.drawable.ic_hyperchanger,
+        storeUrl = "https://github.com/ColdP/HyperChanger/releases"
     ),
     LG_HOME("lg", "LG Home", arrayOf("com.lge.launcher2"), R.drawable.ic_lg_home),
     LAWNCHAIR(
@@ -156,6 +170,9 @@ enum class Launcher(
 
     val cleanAppName: String
         get() = appName.replace("launcher", "", true).clean().blueprintFormat()
+
+    fun downloadUrl(playStorePrefix: String): String =
+        storeUrl?.takeIf { it.isNotBlank() } ?: (playStorePrefix + packageNames[0])
 
     fun hasPackage(packageName: String): Boolean {
         packageNames.forEach { if (it.equals(packageName, true)) return true }

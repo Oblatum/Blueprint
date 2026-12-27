@@ -19,6 +19,8 @@
         android:textAlignment="viewStart"
         android:textColor="?colorOnSurface"
         android:paddingStart="16dp"
+        android:paddingEnd="18dp"
+        app:cornerRadius="20dp"
         app:iconTint="?colorOnSurface"
         app:iconPadding="16dp"
         app:elevation="0dp"

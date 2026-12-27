@@ -8,6 +8,16 @@
     <string name="useful_links">Links</string>
     <string name="menu">Menu</string>
     <string name="select_all">Select All</string>
+    <string name="scan_shortcuts">Scan Desktop Shortcuts</string>
+    <string name="scanning_shortcuts_dialog">Scanning desktop shortcuts…</string>
+    <string name="scan_shortcuts_added">Found %1$s unadapted pinned shortcut(s).</string>
+    <string name="scan_shortcuts_all_themed">Found %1$s pinned shortcut(s), all already themed or in the request list.</string>
+    <string name="scan_shortcuts_none">No new unadapted pinned shortcuts found.</string>
+    <string name="scan_shortcuts_root_unavailable">Root access is required to read desktop pinned shortcuts directly. You can fall back to scanning visible hidden system entries instead.</string>
+    <string name="scan_hidden_entries">Scan Hidden Entries</string>
+    <string name="scan_hidden_entries_added">Found %1$s hidden system entry(s).</string>
+    <string name="scan_hidden_entries_none">No new hidden system entries found.</string>
+    <string name="shortcut_entry_tag">Shortcut</string>
     <string name="help">Help</string>
     <string name="x_icons">%1$s Icons</string>
     <string name="search_icons">Search Icons</string>
