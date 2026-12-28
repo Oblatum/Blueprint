@@ -10,12 +10,14 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -23,6 +25,7 @@ import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -50,10 +53,13 @@ import java.lang.ref.WeakReference
 class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
     private var lightboxDialog: Dialog? = null
+    private var animatedSheetView: View? = null
+    private var shouldPlayEnterAnimation: Boolean = false
     internal var hasBeenDismissed: Boolean = false
         private set
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        shouldPlayEnterAnimation = savedInstanceState == null
         val dialog = super.onCreateDialog(savedInstanceState) as BottomSheetDialog
         val maxHeightPx = (resources.displayMetrics.heightPixels * 0.88f).toInt()
         dialog.behavior.apply {
@@ -68,6 +74,7 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
             val cornerPx = 28.dpToPx.toFloat()
             val sheet = dialog.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
             if (sheet != null) {
+                animatedSheetView = sheet
                 sheet.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     setColor(surfaceColor)
@@ -79,6 +86,26 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
                 behavior.skipCollapsed = true
                 behavior.isDraggable = true
+                val animationsOn = runCatching {
+                    Settings.Global.getFloat(
+                        ctx.contentResolver,
+                        Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) > 0f
+                }.getOrDefault(true)
+                if (shouldPlayEnterAnimation && animationsOn) {
+                    shouldPlayEnterAnimation = false
+                    sheet.alpha = 0f
+                    sheet.translationY = 120.dpToPx.toFloat()
+                    sheet.doOnPreDraw {
+                        it.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setDuration(440L)
+                            .setInterpolator(PathInterpolator(0.22f, 1f, 0.36f, 1f))
+                            .start()
+                    }
+                }
                 sheet.requestLayout()
             }
             @Suppress("DEPRECATION")
@@ -178,6 +205,8 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
     }
 
     override fun onDestroyView() {
+        animatedSheetView?.animate()?.cancel()
+        animatedSheetView = null
         dismissLightbox()
         super.onDestroyView()
     }
@@ -389,8 +418,14 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                 val maxDecodeWidth = ctx.resources.displayMetrics.widthPixels.coerceIn(720, 1440)
 
                 release.blocks.forEachIndexed { idx, block ->
+                    val prevBlock = if (idx > 0) release.blocks[idx - 1] else null
                     when (block) {
                         is ChangelogContentBlock.TextItem -> {
+                            val topGap = when {
+                                prevBlock == null -> 0
+                                prevBlock is ChangelogContentBlock.Illustration -> 18.dpToPx
+                                else -> 8.dpToPx
+                            }
                             val row = LinearLayout(ctx).apply {
                                 orientation = LinearLayout.HORIZONTAL
                                 gravity = Gravity.TOP
@@ -398,7 +433,7 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                                     LinearLayout.LayoutParams.MATCH_PARENT,
                                     LinearLayout.LayoutParams.WRAP_CONTENT,
                                 ).apply {
-                                    if (idx > 0) topMargin = 8.dpToPx
+                                    if (topGap > 0) topMargin = topGap
                                 }
                             }
                             val dot = View(ctx).apply {
@@ -429,13 +464,18 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
                         is ChangelogContentBlock.Illustration -> {
                             val entry = block.image
+                            val topGap = when {
+                                prevBlock == null -> 0
+                                prevBlock is ChangelogContentBlock.TextItem -> 8.dpToPx
+                                else -> 12.dpToPx
+                            }
                             val figure = LinearLayout(ctx).apply {
                                 orientation = LinearLayout.VERTICAL
                                 layoutParams = LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT,
                                     LinearLayout.LayoutParams.WRAP_CONTENT,
                                 ).apply {
-                                    if (idx > 0) topMargin = 12.dpToPx
+                                    if (topGap > 0) topMargin = topGap
                                     bottomMargin = 2.dpToPx
                                 }
                             }

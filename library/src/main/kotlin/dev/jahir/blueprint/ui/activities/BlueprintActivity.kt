@@ -342,7 +342,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         }
     }
 
-    fun showBlueprintChangelog() {
+    open fun showBlueprintChangelog() {
         if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
         if (isBlueprintChangelogShowing()) return
         dismissChangelogDialog()
