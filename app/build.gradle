@@ -57,6 +57,7 @@ android {
         versionCode Blueprint.version
         versionName Blueprint.versionName
         vectorDrawables.useSupportLibrary = true
+        missingDimensionStrategy 'channel', 'full'
     }
 
     buildTypes {

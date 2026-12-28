@@ -17,6 +17,7 @@ import dev.jahir.blueprint.data.requests.RequestCallback
 import dev.jahir.blueprint.data.requests.RequestState
 import dev.jahir.blueprint.data.requests.RequestStateManager.getRequestState
 import dev.jahir.blueprint.data.requests.ShortcutScanSource
+import dev.jahir.blueprint.data.requests.ShortcutScanSupport
 import dev.jahir.blueprint.data.requests.ShortcutScanSummary
 import dev.jahir.blueprint.data.requests.filterUnthemedShortcuts
 import dev.jahir.blueprint.extensions.InstalledAppsComparator
@@ -253,6 +254,7 @@ class RequestsViewModel(application: Application) : AndroidViewModel(application
         debug: Boolean = false,
         onCompleted: ((ShortcutScanSummary) -> Unit)? = null
     ) {
+        if (!ShortcutScanSupport.enabled) return
         if (isShortcutScanRunning) return
         shortcutScanRunningData.value = true
         viewModelScope.launch {

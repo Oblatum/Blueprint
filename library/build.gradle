@@ -28,6 +28,19 @@ android {
         consumerProguardFiles 'proguard-rules.pro'
     }
 
+    flavorDimensions += 'channel'
+    productFlavors {
+        full {
+            dimension 'channel'
+            isDefault = true
+            buildConfigField("boolean", "ENABLE_SHORTCUT_SCAN", "true")
+        }
+        store {
+            dimension 'channel'
+            buildConfigField("boolean", "ENABLE_SHORTCUT_SCAN", "false")
+        }
+    }
+
     buildTypes {
         buildTypes.each {
             it.buildConfigField("String", "DASHBOARD_NAME", "\"Blueprint\"")
@@ -55,7 +68,7 @@ android {
     }
 
     publishing {
-        singleVariant("release")
+        singleVariant("fullRelease")
     }
 
     buildFeatures {

@@ -25,6 +25,7 @@ import dev.jahir.blueprint.data.requests.RequestState
 import dev.jahir.blueprint.data.requests.RequestStateManager
 import dev.jahir.blueprint.data.requests.SendIconRequest
 import dev.jahir.blueprint.data.requests.ShortcutScanSource
+import dev.jahir.blueprint.data.requests.ShortcutScanSupport
 import dev.jahir.blueprint.data.requests.ShortcutScanSummary
 import dev.jahir.blueprint.data.viewmodels.HomeViewModel
 import dev.jahir.blueprint.data.viewmodels.IconsCategoriesViewModel
@@ -262,7 +263,8 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         val created = super.onCreateOptionsMenu(menu)
         menu.findItem(R.id.templates)?.isVisible = templatesViewModel.components.isNotEmpty()
         menu.findItem(R.id.select_all)?.isVisible = currentItemId == R.id.request
-        menu.findItem(R.id.scan_shortcuts)?.isVisible = currentItemId == R.id.request
+        menu.findItem(R.id.scan_shortcuts)?.isVisible =
+            ShortcutScanSupport.enabled && currentItemId == R.id.request
         menu.findItem(R.id.icons_shape)?.isVisible =
             currentItemId == R.id.icons && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     && boolean(R.bool.includes_adaptive_icons)
@@ -279,7 +281,11 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
             }
             R.id.icons_shape -> showIconsShapePickerDialog()
             R.id.select_all -> toggleSelectAll()
-            R.id.scan_shortcuts -> startShortcutScan(allowHiddenMainFallback = false)
+            R.id.scan_shortcuts -> {
+                if (ShortcutScanSupport.enabled) {
+                    startShortcutScan(allowHiddenMainFallback = false)
+                }
+            }
             R.id.templates -> startActivity(Intent(this, BlueprintKuperActivity::class.java))
             R.id.help -> startActivity(Intent(this, HelpActivity::class.java))
             R.id.settings -> {
@@ -581,6 +587,7 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     }
 
     private fun startShortcutScan(allowHiddenMainFallback: Boolean) {
+        if (!ShortcutScanSupport.enabled) return
         val vm = requestsViewModel ?: return
         if (isScanningShortcuts || vm.isShortcutScanRunning) return
         vm.scanPinnedShortcuts(

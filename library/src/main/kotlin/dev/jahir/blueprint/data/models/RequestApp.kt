@@ -3,7 +3,7 @@ package dev.jahir.blueprint.data.models
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.Parcelable
-import dev.jahir.blueprint.data.requests.loadRootShortcutBitmap
+import dev.jahir.blueprint.data.requests.loadPinnedShortcutBitmap
 import dev.jahir.blueprint.extensions.getAppIcon
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
@@ -28,7 +28,7 @@ data class RequestApp(
         if (icon != null) return
         var loaded: Drawable? = null
         if (isShortcut && !bitmapPath.isNullOrBlank()) {
-            loaded = loadRootShortcutBitmap(context, bitmapPath)
+            loaded = loadPinnedShortcutBitmap(context, bitmapPath)
         }
         if (loaded == null) {
             loaded = context.getAppIcon(

@@ -52,7 +52,7 @@ afterEvaluate {
                 version PUBLISH_VERSION
 
                 if (project.plugins.findPlugin("com.android.library")) {
-                    from components.release
+                    from(components.findByName("release") ?: components.fullRelease)
                 } else {
                     artifact("$buildDir/libs/${project.getName()}-${version}.jar")
                 }
@@ -97,13 +97,14 @@ afterEvaluate {
     }
 
     // Fix Gradle task ordering - ensure build tasks run before publish tasks
+    def releaseAarTaskName = tasks.findByName('bundleReleaseAar') != null ? 'bundleReleaseAar' : 'bundleFullReleaseAar'
     tasks.withType(PublishToMavenRepository) {
-        dependsOn tasks.named('bundleReleaseAar')
+        dependsOn tasks.named(releaseAarTaskName)
         dependsOn tasks.named('androidSourcesJar')
         dependsOn tasks.named('sourcesJar')
     }
     tasks.withType(PublishToMavenLocal) {
-        dependsOn tasks.named('bundleReleaseAar')
+        dependsOn tasks.named(releaseAarTaskName)
         dependsOn tasks.named('androidSourcesJar')
         dependsOn tasks.named('sourcesJar')
     }
