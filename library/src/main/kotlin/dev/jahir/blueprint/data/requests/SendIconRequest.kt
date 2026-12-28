@@ -3,7 +3,6 @@
 package dev.jahir.blueprint.data.requests
 
 import android.content.Context
-import android.os.Build
 import android.os.Environment
 import android.util.Log
 import androidx.core.graphics.drawable.toBitmap
@@ -140,25 +139,16 @@ object SendIconRequest {
         return "$basePath/${context.getAppName().clean()}/Requests/"
     }
 
-    @Suppress("DEPRECATION")
     private fun getRequestsLocation(context: Context?): File? {
         try {
-            val externalStorage = try {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                    Environment.getExternalStorageDirectory()
-                } else {
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-                }
-            } catch (e: Exception) {
-                null
-            }
-            val appStorage = context?.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+            // Use app-private storage (primarily cacheDir, which is served by FileProvider's
+            // <cache-path> without requiring any runtime external storage permissions).
             val cacheDir = context?.cacheDir
+            val appStorage = context?.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
 
             val possibleLocations: ArrayList<String?> = arrayListOf()
-            possibleLocations.add(getRequestsLocationPath(externalStorage, context))
-            possibleLocations.add(getRequestsLocationPath(appStorage, context))
             possibleLocations.add(getRequestsLocationPath(cacheDir, context))
+            possibleLocations.add(getRequestsLocationPath(appStorage, context))
 
             val possibleFolders = possibleLocations.map {
                 it?.let { File(it).apply { createIfDidNotExist() } }

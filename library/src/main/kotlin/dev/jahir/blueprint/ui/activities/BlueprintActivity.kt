@@ -1,6 +1,5 @@
 package dev.jahir.blueprint.ui.activities
 
-import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -84,6 +83,15 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     /** Set to true when a subclass mounts its own full UI shell instead of Blueprint XML chrome. */
     protected open val useCustomContentShell: Boolean = false
 
+    /**
+     * Whether this activity may scan installed apps/packages on startup (e.g. for icon request
+     * coverage). Subclasses that require explicit privacy-policy consent before reading installed
+     * app lists should override this to return false until consent is granted, then call
+     * [refreshInstalledAppsAfterConsent].
+     */
+    protected open val allowInstalledAppsScan: Boolean
+        get() = true
+
     protected val currentDefaultLauncher: Launcher?
         get() = defaultLauncher
 
@@ -133,7 +141,6 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
     internal val fabBtn: ExtendedFloatingActionButton? by findView(R.id.fab_btn)
     private var iconDialog: IconDialog? = null
     private var changelogDialog: ChangelogBottomSheetDialogFragment? = null
-    private var shouldBuildRequest: Boolean = false
 
     private var requestDialog: AlertDialog? = null
     private var consentDialog: AlertDialog? = null
@@ -229,8 +236,9 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         } else {
             loadPreviewIcons()
             templatesViewModel.loadComponents()
-            loadAppsToRequest()
-            requestStoragePermission()
+            if (allowInstalledAppsScan) {
+                loadAppsToRequest()
+            }
         }
     }
 
@@ -445,11 +453,6 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     override fun internalOnPermissionsGranted(permission: String) {
         super.internalOnPermissionsGranted(permission)
-        if (permission == Manifest.permission.WRITE_EXTERNAL_STORAGE) {
-            if (!useCustomContentShell) homeFragment?.updateWallpaper()
-            onWallpaperPermissionGranted()
-            if (shouldBuildRequest) buildRequest()
-        }
     }
 
     override fun canShowSearch(itemId: Int): Boolean =
@@ -480,13 +483,18 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     protected open fun onWallpaperPermissionGranted() {}
 
+    protected fun refreshInstalledAppsAfterConsent() {
+        if (!isIconsPicker && allowInstalledAppsScan) {
+            loadAppsToRequest()
+        }
+    }
+
     protected fun triggerQuickApply() {
         executeLauncherIntent(defaultLauncher)
     }
 
     protected fun triggerSendIconRequest() {
-        shouldBuildRequest = true
-        requestStoragePermission()
+        buildRequest()
     }
 
     protected fun triggerToggleSelectAll() {
@@ -713,15 +721,11 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         if (isIconsPicker) return
         when (currentItemId) {
             initialItemId -> executeLauncherIntent(defaultLauncher)
-            R.id.request -> {
-                shouldBuildRequest = true
-                requestStoragePermission()
-            }
+            R.id.request -> buildRequest()
         }
     }
 
     private fun buildRequest() {
-        shouldBuildRequest = false
         showConsentDisclaimer {
             SendIconRequest.sendIconRequest(this, requestsViewModel?.selectedApps, this)
         }
