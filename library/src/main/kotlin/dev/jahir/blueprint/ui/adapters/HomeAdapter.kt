@@ -2,7 +2,9 @@ package dev.jahir.blueprint.ui.adapters
 
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
+import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.view.children
 import com.afollestad.sectionedrecyclerview.SectionedRecyclerViewAdapter
 import com.afollestad.sectionedrecyclerview.SectionedViewHolder
@@ -10,6 +12,9 @@ import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.listeners.HomeItemsListener
 import dev.jahir.blueprint.data.models.AdaptationCoverage
 import dev.jahir.blueprint.data.models.Counter
+import dev.jahir.blueprint.data.models.HomeCommunityItem
+import dev.jahir.blueprint.data.models.HomeCommunitySection
+import dev.jahir.blueprint.data.models.HomeDonationCard
 import dev.jahir.blueprint.data.models.HomeItem
 import dev.jahir.blueprint.data.models.HomeMenuItem
 import dev.jahir.blueprint.data.models.Icon
@@ -19,7 +24,9 @@ import dev.jahir.blueprint.data.models.WallpapersCounter
 import dev.jahir.blueprint.ui.viewholders.AppLinkViewHolder
 import dev.jahir.blueprint.ui.viewholders.CounterViewHolder
 import dev.jahir.blueprint.ui.viewholders.HomeActionsViewHolder
+import dev.jahir.blueprint.ui.viewholders.HomeCommunityViewHolder
 import dev.jahir.blueprint.ui.viewholders.HomeCoverageViewHolder
+import dev.jahir.blueprint.ui.viewholders.HomeDonationViewHolder
 import dev.jahir.blueprint.ui.viewholders.IconsPreviewViewHolder
 import dev.jahir.blueprint.ui.viewholders.MenuItemViewHolder
 import dev.jahir.frames.extensions.views.gone
@@ -139,6 +146,25 @@ class HomeAdapter(
             notifyDataSetChanged()
         }
 
+    var communitySection: HomeCommunitySection? = null
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (value == field) return
+            field = value
+            notifyDataSetChanged()
+        }
+
+    internal val communityItems: List<HomeCommunityItem>
+        get() = communitySection?.items.orEmpty()
+
+    var donationCard: HomeDonationCard? = null
+        @SuppressLint("NotifyDataSetChanged")
+        set(value) {
+            if (value == field) return
+            field = value
+            notifyDataSetChanged()
+        }
+
     internal val hasCoverageRow: Boolean
         get() = showOverview && showCoverage && adaptationCoverage.hasData
 
@@ -197,6 +223,8 @@ class HomeAdapter(
             MORE_APPS_SECTION, USEFUL_LINKS_SECTION ->
                 AppLinkViewHolder(parent.inflate(R.layout.item_home_app_link))
 
+            COMMUNITY_SECTION -> HomeCommunityViewHolder(parent.inflate(R.layout.item_home_community_card))
+            DONATION_SECTION -> HomeDonationViewHolder(parent.inflate(R.layout.item_home_donation_card))
             MENU_SECTION -> MenuItemViewHolder(parent.inflate(R.layout.item_home_menu_item))
 
             else -> SectionHeaderViewHolder(parent.inflate(dev.jahir.frames.R.layout.item_section_header))
@@ -207,9 +235,10 @@ class HomeAdapter(
         section: Int,
         expanded: Boolean
     ) {
-        if (section < OVERVIEW_SECTION) {
+        if (section < OVERVIEW_SECTION || section == DONATION_SECTION) {
             (holder?.itemView as? ViewGroup)?.children?.forEach { it.gone() }
         } else {
+            (holder?.itemView as? ViewGroup)?.children?.forEach { it.visibility = View.VISIBLE }
             (holder as? SectionHeaderViewHolder)?.let {
                 when (section) {
                     OVERVIEW_SECTION -> it.bind(R.string.overview, 0, false)
@@ -217,12 +246,38 @@ class HomeAdapter(
                     USEFUL_LINKS_SECTION ->
                         it.bind(R.string.useful_links, 0, showOverview || appItems.isNotEmpty())
 
+                    COMMUNITY_SECTION -> {
+                        val hasAbove = (showOverview && (counters.isNotEmpty() || hasCoverageRow)) ||
+                            appItems.isNotEmpty() || linkItems.isNotEmpty()
+                        val titleRes = communitySection?.titleRes ?: 0
+                        it.bind(titleRes, 0, hasAbove)
+                        if (titleRes == 0) {
+                            val customTitle = communitySection?.title.orEmpty()
+                            if (customTitle.isNotBlank()) {
+                                firstTextView(holder.itemView)?.apply {
+                                    text = customTitle
+                                    visibility = View.VISIBLE
+                                }
+                            }
+                        }
+                    }
+
                     MENU_SECTION -> it.bind(R.string.menu, 0, showMenu)
 
                     else -> it.bind(0, 0, false)
                 }
             }
         }
+    }
+
+    private fun firstTextView(view: View): TextView? {
+        if (view is TextView) return view
+        if (view is ViewGroup) {
+            for (child in view.children) {
+                firstTextView(child)?.let { return it }
+            }
+        }
+        return null
     }
 
     override fun onBindViewHolder(
@@ -240,6 +295,8 @@ class HomeAdapter(
             if (section == MORE_APPS_SECTION) appItems.getOrNull(relativePosition)
             else linkItems.getOrNull(relativePosition), listener
         )
+        (holder as? HomeCommunityViewHolder)?.bind(communityItems.getOrNull(relativePosition), listener)
+        (holder as? HomeDonationViewHolder)?.bind(donationCard, listener)
         (holder as? MenuItemViewHolder)?.bind(menu.getOrNull(relativePosition), listener)
     }
 
@@ -250,6 +307,8 @@ class HomeAdapter(
         OVERVIEW_SECTION -> if (showOverview) counters.size + (if (hasCoverageRow) 1 else 0) else 0
         MORE_APPS_SECTION -> appItems.size
         USEFUL_LINKS_SECTION -> linkItems.size
+        COMMUNITY_SECTION -> communityItems.size
+        DONATION_SECTION -> if (donationCard != null) 1 else 0
         MENU_SECTION -> menu.size
         else -> 0
     }
@@ -266,20 +325,28 @@ class HomeAdapter(
         relativePosition: Int,
         absolutePosition: Int
     ): Int =
-        if (section == OVERVIEW_SECTION && showOverview) {
-            if (hasCoverageRow && relativePosition == 0) 2 else 1
+        when {
+            section == OVERVIEW_SECTION && showOverview -> {
+                if (hasCoverageRow && relativePosition == 0) 2 else 1
+            }
+            section == COMMUNITY_SECTION -> {
+                val count = communityItems.size
+                if (count % 2 == 1 && relativePosition == count - 1) 2 else 1
+            }
+            section == MENU_SECTION -> 1
+            else -> 2
         }
-        else if (section == MENU_SECTION) 1
-        else 2
 
     companion object {
-        private const val SECTION_COUNT = 6
+        private const val SECTION_COUNT = 8
         internal const val ICONS_PREVIEW_SECTION = 0
         private const val ACTIONS_SECTION = 1
         internal const val OVERVIEW_SECTION = 2
         private const val MORE_APPS_SECTION = 3
         private const val USEFUL_LINKS_SECTION = 4
-        private const val MENU_SECTION = 5
+        internal const val COMMUNITY_SECTION = 5
+        internal const val DONATION_SECTION = 6
+        private const val MENU_SECTION = 7
         private const val VIEW_TYPE_COVERAGE = 102
     }
 }

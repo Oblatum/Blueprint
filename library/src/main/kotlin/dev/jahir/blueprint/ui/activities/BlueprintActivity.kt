@@ -16,6 +16,9 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 import dev.jahir.blueprint.BuildConfig
 import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.BlueprintPreferences
+import dev.jahir.blueprint.data.models.HomeCommunityItem
+import dev.jahir.blueprint.data.models.HomeCommunitySection
+import dev.jahir.blueprint.data.models.HomeDonationCard
 import dev.jahir.blueprint.data.models.Icon
 import dev.jahir.blueprint.data.models.Launcher
 import dev.jahir.blueprint.data.models.RequestApp
@@ -54,6 +57,7 @@ import dev.jahir.frames.extensions.context.boolean
 import dev.jahir.frames.extensions.context.findView
 import dev.jahir.frames.extensions.context.getAppName
 import dev.jahir.frames.extensions.context.integer
+import dev.jahir.frames.extensions.context.openLink
 import dev.jahir.frames.extensions.context.string
 import dev.jahir.frames.extensions.fragments.cancelable
 import dev.jahir.frames.extensions.fragments.mdDialog
@@ -130,6 +134,22 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
 
     /** Optional footer below the request list (in addition to XML-configured request_extra_* channels). */
     open fun createRequestFooter(): RecyclerView.Adapter<*>? = null
+
+    /** Optional Official Community section shown on the Home screen (configured by the app). */
+    open fun createHomeCommunitySection(): HomeCommunitySection? = null
+
+    /** Optional Support / Donation entry card shown on the Home screen (configured by the app). */
+    open fun createHomeDonationCard(): HomeDonationCard? = null
+
+    open fun onHomeCommunityItemClicked(item: HomeCommunityItem) {
+        if (item.url.isNotBlank()) {
+            openLink(item.url)
+        }
+    }
+
+    open fun onHomeDonationCardClicked(card: HomeDonationCard) {
+        showDonationsDialog()
+    }
 
     open val requestFragment: RequestFragment? by lazy { RequestFragment() }
 

@@ -13,6 +13,9 @@ import dev.jahir.blueprint.R
 import dev.jahir.blueprint.data.listeners.HomeItemsListener
 import dev.jahir.blueprint.data.models.AdaptationCoverage
 import dev.jahir.blueprint.data.models.Counter
+import dev.jahir.blueprint.data.models.HomeCommunityItem
+import dev.jahir.blueprint.data.models.HomeCommunitySection
+import dev.jahir.blueprint.data.models.HomeDonationCard
 import dev.jahir.blueprint.data.models.HomeItem
 import dev.jahir.blueprint.data.models.Icon
 import dev.jahir.blueprint.data.models.IconsCounter
@@ -88,6 +91,10 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
         adapter.showOverview = context?.boolean(R.bool.show_overview, true) == true
         adapter.showCoverage = context?.boolean(R.bool.show_device_coverage, true) == true
         adapter.showMenu = context?.boolean(R.bool.show_menu_in_home_page, false) == true
+        (activity as? BlueprintActivity)?.let { host ->
+            adapter.communitySection = host.createHomeCommunitySection()
+            adapter.donationCard = host.createHomeDonationCard()
+        }
         recyclerView?.adapter = adapter
         recyclerView?.addItemDecoration(HomeGridSpacingItemDecoration(columnsCount, 8.dpToPx))
         (activity as? BlueprintActivity)?.repostCounters()
@@ -166,6 +173,28 @@ class HomeFragment : Fragment(R.layout.fragment_home), HomeItemsListener {
     internal fun updateAdaptationCoverage(coverage: AdaptationCoverage) {
         adapter.adaptationCoverage = coverage
         setupContentBottomOffset()
+    }
+
+    internal fun updateHomeCommunity(section: HomeCommunitySection?) {
+        adapter.communitySection = section
+        setupContentBottomOffset()
+    }
+
+    internal fun updateHomeDonation(card: HomeDonationCard?) {
+        adapter.donationCard = card
+        setupContentBottomOffset()
+    }
+
+    override fun onCommunityItemClicked(item: HomeCommunityItem) {
+        super.onCommunityItemClicked(item)
+        (activity as? BlueprintActivity)?.onHomeCommunityItemClicked(item)
+            ?: item.url.takeIf { it.isNotBlank() }?.let { context?.openLink(it) }
+    }
+
+    override fun onDonationCardClicked(card: HomeDonationCard) {
+        super.onDonationCardClicked(card)
+        (activity as? BlueprintActivity)?.onHomeDonationCardClicked(card)
+            ?: onDonateClicked()
     }
 
     override fun onCoverageClicked() {

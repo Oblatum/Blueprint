@@ -46,6 +46,28 @@ open class HomeGridSpacingItemDecoration(
             val isInLastRow = currentRow >= (rowCount - 1)
 
             if (!isInLastRow) outRect.bottom = gutter
+        } else if (section == HomeAdapter.COMMUNITY_SECTION && relativePosition >= 0 && adapter != null) {
+            val count = adapter.communityItems.size.coerceAtLeast(1)
+            val edge = spacing * 2
+            val gutter = (spacing * 5) / 4
+            val isOddLastFullWidth = (count % spanCount == 1) && (relativePosition == count - 1)
+            if (isOddLastFullWidth) {
+                outRect.left = edge
+                outRect.right = edge
+            } else {
+                val column = relativePosition % spanCount
+                val spanDiff = 2 * edge - gutter
+                val startInset = edge - column * spanDiff / spanCount
+                val endInset = (column + 1) * spanDiff / spanCount - (edge - gutter)
+                val isRtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                outRect.left = if (isRtl) endInset else startInset
+                outRect.right = if (isRtl) startInset else endInset
+            }
+
+            val rowCount = (count + spanCount - 1) / spanCount
+            val currentRow = relativePosition / spanCount
+            val isInLastRow = currentRow >= (rowCount - 1)
+            if (!isInLastRow) outRect.bottom = gutter
         }
     }
 }

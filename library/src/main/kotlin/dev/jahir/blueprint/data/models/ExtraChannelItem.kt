@@ -111,6 +111,7 @@ fun Context.localizedIconCategoryTitle(rawTitle: String): String = when {
     rawTitle.equals("OPPO", ignoreCase = true) -> "OPPO"
     rawTitle.equals("OPPO Alt", ignoreCase = true) -> "OPPO Alt"
     rawTitle.equals("Samsung", ignoreCase = true) -> getString(R.string.icon_cat_samsung)
+    rawTitle.equals("vivo", ignoreCase = true) -> "vivo"
     rawTitle.equals("Google", ignoreCase = true) -> "Google"
     rawTitle.equals("Huawei", ignoreCase = true) ||
         rawTitle.equals("EMUI", ignoreCase = true) -> getString(R.string.icon_cat_huawei)
