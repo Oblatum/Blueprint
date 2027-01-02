@@ -38,9 +38,11 @@ class DashboardMetricsTest {
         )
         // Meta category New and Update must NOT steal icons from real categories
         val recent = IconsCategory("New and Update", arrayListOf(Icon("a", 1), Icon("b", 2)))
-        // System brand subcategories collapse into System (including OPPO Alt) and deduplicate id=2
+        // System brand subcategories collapse into System (including OPPO Alt, vivo, iOS) and deduplicate id=2
         val miui = IconsCategory("MIUI", arrayListOf(Icon("b", 2), Icon("c", 3)))
         val oppoAlt = IconsCategory("OPPO Alt", arrayListOf(Icon("b", 2), Icon("f", 6)))
+        val vivo = IconsCategory("vivo", arrayListOf(Icon("v1", 10)))
+        val ios = IconsCategory("iOS", arrayListOf(Icon("i1", 11)))
         // Cross-category overlap: id=3 also appears in Tools, id=4 appears in Tools & Games
         val tools = IconsCategory("Tools", arrayListOf(Icon("c", 3), Icon("d", 4), Icon("e", 5)))
         val games = IconsCategory("Games", arrayListOf(Icon("d", 4), Icon("g", 7)))
@@ -48,21 +50,21 @@ class DashboardMetricsTest {
         val iconPacks = IconsCategory("Icon Packs", arrayListOf(Icon("p1", 8), Icon("p2", 9)))
 
         val breakdown = computeIconLibraryBreakdown(
-            listOf(all, recent, miui, oppoAlt, tools, games, iconPacks),
+            listOf(all, recent, miui, oppoAlt, vivo, ios, tools, games, iconPacks),
         )
         assertTrue(breakdown.hasData)
-        assertEquals(9, breakdown.total)
+        assertEquals(11, breakdown.total)
         assertEquals(2, breakdown.recentCount)
-        // System gets {2, 3, 6} = 3; Tools gets {4, 5} = 2 (id=3 already claimed by System);
+        // System gets {2, 3, 6, 10, 11} = 5; Tools gets {4, 5} = 2 (id=3 already claimed by System);
         // Icon Packs gets {8, 9} = 2; Games gets {7} = 1 (id=4 already claimed by Tools);
         // Uncategorized id=1 (only in All / New and Update) falls into Other = 1.
-        assertEquals(3, breakdown.systemCount)
+        assertEquals(5, breakdown.systemCount)
         assertEquals(1, breakdown.gamesCount)
         assertEquals(5, breakdown.regularCount)
         assertEquals(4, breakdown.categoryCount)
         assertEquals(
             listOf(
-                IconBreakdownSegment("System", 3),
+                IconBreakdownSegment("System", 5),
                 IconBreakdownSegment("Tools", 2),
                 IconBreakdownSegment("Icon Packs", 2),
                 IconBreakdownSegment("Games", 1),

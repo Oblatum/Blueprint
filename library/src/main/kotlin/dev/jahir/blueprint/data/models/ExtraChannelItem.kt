@@ -11,6 +11,7 @@ data class ExtraChannelItem(
     val url: String = "",
     val notice: String = "",
     val noticeActionLabel: String = "",
+    val id: String = "",
 ) {
     val hasNotice: Boolean
         get() = notice.isNotBlank()
@@ -116,6 +117,8 @@ fun Context.localizedIconCategoryTitle(rawTitle: String): String = when {
     rawTitle.equals("Huawei", ignoreCase = true) ||
         rawTitle.equals("EMUI", ignoreCase = true) -> getString(R.string.icon_cat_huawei)
     rawTitle.equals("OnePlus", ignoreCase = true) -> getString(R.string.icon_cat_oneplus)
+    rawTitle.equals("Smartisan", ignoreCase = true) -> getString(R.string.icon_cat_smartisan)
+    rawTitle.equals("iOS", ignoreCase = true) -> "iOS"
     rawTitle.equals("Other Systems", ignoreCase = true) -> getString(R.string.icon_cat_other_systems)
     rawTitle.equals("Dynamic icon", ignoreCase = true) -> getString(R.string.icon_cat_dynamic)
     rawTitle.equals("AI", ignoreCase = true) -> "AI"

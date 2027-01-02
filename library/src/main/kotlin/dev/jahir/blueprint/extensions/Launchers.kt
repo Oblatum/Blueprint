@@ -30,6 +30,7 @@ fun Context.executeLauncherIntent(launcher: Launcher?) {
         Launcher.ADW_EX -> executeAdwEXLauncherIntent()
         Launcher.AIO -> executeAioLauncherIntent()
         Launcher.APEX -> executeApexLauncherIntent()
+        Launcher.COLOROS -> executeColorOsLauncherIntent()
         Launcher.GIP -> executeGIPIntent()
         Launcher.GO -> executeGoLauncherIntent()
         Launcher.HOLO -> executeHoloLauncherIntent()
@@ -82,11 +83,12 @@ internal fun Context.showLauncherNotInstalledDialog(launcher: Launcher) {
 
 private fun Context.showLauncherApplyError(
     launcher: Launcher? = null,
-    customContent: String? = null
+    customContent: String? = null,
+    customTitle: String? = null
 ) {
     try {
         mdDialog {
-            title(dev.jahir.frames.R.string.error)
+            title(customTitle ?: getString(dev.jahir.frames.R.string.error))
             message(
                 customContent ?: launcher?.cleanAppName?.let {
                     string(R.string.direct_apply_not_supported, it, getAppName())
@@ -113,7 +115,8 @@ private fun Context.attemptApply(
 private fun Context.attemptApplySequence(
     launcher: Launcher?,
     customContent: String? = null,
-    builders: List<() -> Intent?>
+    builders: List<() -> Intent?>,
+    customTitle: String? = null
 ) {
     val started = builders.any { buildIntent ->
         try {
@@ -122,7 +125,7 @@ private fun Context.attemptApplySequence(
             false
         }
     }
-    if (!started) showLauncherApplyError(launcher, customContent)
+    if (!started) showLauncherApplyError(launcher, customContent, customTitle)
 }
 
 private fun Context.executeActionLauncherIntent() {
@@ -167,6 +170,48 @@ private fun Context.executeApexLauncherIntent() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
+}
+
+private fun Context.executeColorOsLauncherIntent() {
+    val iconStyleComponent = ComponentName(
+        "com.oplus.uxdesign",
+        "com.oplus.uxdesign.icon.UxIconStyleActivity"
+    )
+    attemptApplySequence(
+        launcher = Launcher.COLOROS,
+        customContent = getString(R.string.apply_coloros_manual_guide, getAppName()),
+        customTitle = Launcher.COLOROS.appName,
+        builders = listOf(
+            // ColorOS 15–17 System Launcher recommended intent into Icon Style / Icon Pack picker
+            {
+                Intent("com.oplus.uxdesign.icon.ACTION_UX_GUIDE_ACTIVITY").apply {
+                    component = iconStyleComponent
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            },
+            // Implicit action + package fallback if UxIconStyleActivity is aliased or renamed
+            {
+                Intent("com.oplus.uxdesign.icon.ACTION_UX_GUIDE_ACTIVITY").apply {
+                    `package` = "com.oplus.uxdesign"
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            },
+            // Component-only fallback for earlier ColorOS / OxygenOS builds
+            {
+                Intent().apply {
+                    component = iconStyleComponent
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            },
+            // Fallback to ColorOS Personalization settings hub
+            {
+                Intent("com.oplus.uxdesign.personal.ACTION_LAUNCH_PERSONAL").apply {
+                    `package` = "com.oplus.uxdesign"
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+        )
+    )
 }
 
 private fun Context.executeGIPIntent() {
@@ -433,15 +478,28 @@ private fun Context.executeMotoLauncherIntent() {
     }
 }
 
+internal fun matchDefaultLauncher(
+    launcherPackage: String?,
+    launchers: List<Pair<Launcher, Boolean>>,
+): Launcher? {
+    val pkg = launcherPackage.orEmpty()
+    val supported = launchers.filter { it.first.isActuallySupported }
+    return supported.firstOrNull { it.first.hasPackage(pkg) }?.first
+        ?: if (pkg.equals("com.android.launcher", ignoreCase = true) ||
+            pkg.equals("com.oppo.launcher", ignoreCase = true)
+        ) {
+            supported.firstOrNull { it.first == Launcher.COLOROS && it.second }?.first
+        } else {
+            null
+        }
+}
+
 internal fun Context.resolveDefaultLauncher(launchers: List<Pair<Launcher, Boolean>>): Launcher? =
     try {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val resolveInfo =
             packageManager.resolveActivityCompat(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        val launcherPackage = resolveInfo?.activityInfo?.packageName
-        launchers
-            .filter { it.first.isActuallySupported }
-            .firstOrNull { it.first.hasPackage(launcherPackage.orEmpty()) }?.first
+        matchDefaultLauncher(resolveInfo?.activityInfo?.packageName, launchers)
     } catch (_: Exception) {
         null
     }

@@ -92,4 +92,44 @@ class ChangelogReleaseTest {
         assertNull(parseChangelogAspectRatio("abc"))
         assertNull(parseChangelogAspectRatio("16:0"))
     }
+
+    @Test
+    fun accumulatorParsesLeadSectionsStructuredItemsAndPrunesEmptySections() {
+        val acc = ChangelogXmlAccumulator()
+        acc.onVersion(
+            title = "v4.0.0-beta2",
+            date = "2027-01-01",
+            summary = "558 new icons",
+            lead = "Three new system suites and refined cut-paper craft.",
+        )
+        acc.onSection("Empty Leading")
+        acc.onSection("Icons & Craft")
+        acc.onItem(text = "Re-rendered paper lighting across the library.", title = "Paper Finish")
+        acc.onSection("Empty Middle")
+        acc.onSection("Polish & Fixes", muted = true)
+        acc.onItem(text = "Smoother icon detail transitions")
+        acc.onSection("Empty Trailing")
+
+        val releases = acc.finish()
+        assertEquals(1, releases.size)
+        val r = releases.first()
+        assertEquals("Three new system suites and refined cut-paper craft.", r.lead)
+        assertEquals(4, r.blocks.size)
+
+        val sec1 = r.blocks[0] as ChangelogContentBlock.SectionHeader
+        assertEquals("Icons & Craft", sec1.title)
+        assertEquals(false, sec1.muted)
+
+        val item1 = r.blocks[1] as ChangelogContentBlock.TextItem
+        assertEquals("Paper Finish", item1.leadTitle)
+        assertEquals("Re-rendered paper lighting across the library.", item1.text)
+
+        val sec2 = r.blocks[2] as ChangelogContentBlock.SectionHeader
+        assertEquals("Polish & Fixes", sec2.title)
+        assertEquals(true, sec2.muted)
+
+        val item2 = r.blocks[3] as ChangelogContentBlock.TextItem
+        assertEquals("", item2.leadTitle)
+        assertEquals("Smoother icon detail transitions", item2.text)
+    }
 }

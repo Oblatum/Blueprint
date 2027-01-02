@@ -45,9 +45,11 @@ private val DEFAULT_SYSTEM_KEYS = setOf(
     "oppo",
     "oppo alt",
     "samsung",
+    "vivo",
     "oneplus",
-    "other systems",
     "smartisan",
+    "ios",
+    "other systems",
     "xperia",
     "dynamic icon",
 )

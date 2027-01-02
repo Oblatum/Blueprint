@@ -69,6 +69,8 @@
         <package android:name="com.motorola.launcher3" />
         <package android:name="com.motorola.personalize" />
         <package android:name="com.motorola.moto.overlay.personalizelauncher" />
+        <!-- ColorOS / OxygenOS / realme UI icon style settings app -->
+        <package android:name="com.oplus.uxdesign" />
         <!-- Xposed icon-pack modules whose desktop icon may be hidden -->
         <package android:name="btm.m.os4.systemuihook" />
         <package android:name="com.richardluo.globalIconPack" />

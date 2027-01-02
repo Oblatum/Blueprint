@@ -24,6 +24,14 @@ data class ApplyPageGroups(
 fun Launcher.isSystemIconModule(): Boolean =
     this == Launcher.HYPERCHANGER || this == Launcher.GIP
 
+@StringRes
+fun Launcher.supportedApplyDescriptionRes(): Int = when (this) {
+    Launcher.HYPERCHANGER -> R.string.apply_desc_hyperchanger
+    Launcher.GIP -> R.string.apply_desc_gip
+    Launcher.COLOROS -> R.string.apply_desc_coloros
+    else -> R.string.apply_desc_launcher
+}
+
 val DEFAULT_PLANNED_THEME_APPS: List<PlannedThemeApp> = listOf(
     PlannedThemeApp(
         key = "xiaomi_themes",

@@ -26,6 +26,7 @@ import dev.jahir.frames.extensions.context.openLink
  */
 class ExtraChannelsAdapter(
     private var section: ExtraChannelSection = ExtraChannelSection(),
+    private val onItemIntercept: ((Context, ExtraChannelItem) -> Boolean)? = null,
 ) : RecyclerView.Adapter<ExtraChannelsAdapter.Holder>() {
 
     private var visible: Boolean = true
@@ -44,7 +45,8 @@ class ExtraChannelsAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
         Holder(
             LayoutInflater.from(parent.context).inflate(R.layout.item_extra_channels_m3, parent, false),
-            ::handleItemClick,
+            hasCustomInterceptor = onItemIntercept != null,
+            onItemClick = ::handleItemClick,
         )
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -56,12 +58,13 @@ class ExtraChannelsAdapter(
         super.onDetachedFromRecyclerView(recyclerView)
     }
 
-    private fun dismissActiveDialog() {
+    internal fun dismissActiveDialog() {
         runCatching { activeDialog?.dismiss() }
         activeDialog = null
     }
 
     private fun handleItemClick(ctx: Context, item: ExtraChannelItem) {
+        if (onItemIntercept?.invoke(ctx, item) == true) return
         if (item.hasNotice) {
             val activity = ctx as? Activity
             if (activity != null && (activity.isFinishing || activity.isDestroyed)) return
@@ -91,6 +94,7 @@ class ExtraChannelsAdapter(
 
     class Holder(
         view: View,
+        private val hasCustomInterceptor: Boolean = false,
         private val onItemClick: (Context, ExtraChannelItem) -> Unit,
     ) : RecyclerView.ViewHolder(view) {
         private val sectionTitle: MaterialTextView = view.findViewById(R.id.extra_channels_section_title)
@@ -123,7 +127,9 @@ class ExtraChannelsAdapter(
             onSurfaceVariant: Int,
         ): View {
             val row = inflater.inflate(R.layout.item_extra_channel_row_m3, container, false)
-            val actionable = item.hasNotice || item.url.isNotBlank()
+            val actionable = item.hasNotice ||
+                item.url.isNotBlank() ||
+                (hasCustomInterceptor && item.id.isNotBlank())
             row.isClickable = actionable
             row.isFocusable = actionable
             if (actionable) {

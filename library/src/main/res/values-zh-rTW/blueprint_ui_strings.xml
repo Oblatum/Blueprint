@@ -28,6 +28,7 @@
     <string name="icon_cat_samsung">三星</string>
     <string name="icon_cat_huawei">華為</string>
     <string name="icon_cat_oneplus">一加</string>
+    <string name="icon_cat_smartisan">錘子</string>
     <string name="icon_cat_other_systems">其他</string>
     <string name="icon_cat_dynamic">動態圖示</string>
     <string name="icon_cat_social">社交</string>
@@ -44,8 +45,15 @@
     <string name="changelog_updated_count">翻新 %1$d</string>
     <string name="changelog_all_count">全部 %1$d</string>
     <string name="changelog_view_icons">檢視本版全部 %1$d 枚圖示</string>
+    <string name="changelog_view_all_short">檢視全部 %1$d 枚</string>
     <string name="changelog_view_full">完整日誌</string>
     <string name="changelog_empty">暫無更新日誌</string>
+    <string name="changelog_current_badge">目前版本</string>
+    <string name="changelog_earlier_versions">較早版本</string>
+    <string name="changelog_release_icons_title">本版圖示</string>
+    <string name="changelog_muted_count">%1$s · %2$d 項</string>
+    <string name="changelog_donate_footer_prompt">喜歡 Oblatum 圖示？</string>
+    <string name="changelog_donate_footer_action">請作者喝杯咖啡</string>
 
     <string name="apply_now">立即套用</string>
     <string name="apply_action_short">套用</string>
@@ -58,7 +66,9 @@
     <string name="apply_desc_coverage_replace">將替換本機 %1$d 款應用圖示（%2$d%%）</string>
     <string name="apply_desc_hyperchanger">前往桌面圖示自訂頁套用 %1$s</string>
     <string name="apply_desc_gip">透過 Xposed 全域套用 %1$s</string>
+    <string name="apply_desc_coloros">前往系統圖示風格頁套用 %1$s</string>
     <string name="apply_desc_launcher">直接將 %1$s 套用到此啟動器</string>
+    <string name="apply_coloros_manual_guide">請返回桌面，雙指捏合或長按空白處 → 點擊「圖示」→ 選擇「%1$s」即可套用。</string>
     <string name="apply_desc_unsupported">此啟動器暫不支援圖示包</string>
     <string name="apply_empty_hero_title">暫未偵測到支援的啟動器</string>
     <string name="apply_empty_hero_desc">可安裝下方系統圖示模組或第三方啟動器後套用</string>
@@ -69,7 +79,7 @@
     <string name="apply_theme_xiaomi">小米主題</string>
     <string name="apply_theme_xiaomi_sub">小米 / HyperOS 官方主題商店適配</string>
     <string name="apply_theme_oppo">OPPO 主題</string>
-    <string name="apply_theme_oppo_sub">OPPO / 一加 / ColorOS 主題商店適配</string>
+    <string name="apply_theme_oppo_sub">OPPO / 一加 / ColorOS 官方主題商店主題包</string>
     <string name="apply_theme_huawei">華為主題</string>
     <string name="apply_theme_huawei_sub">華為 / 榮耀官方主題商店適配</string>
     <string name="apply_planned_toast">%1$s 適配正在計畫中，敬請期待</string>
@@ -82,4 +92,7 @@
     <string name="request_selected_coverage">已選 %1$d / %2$d · 覆蓋 %3$d%%</string>
     <string name="request_pending_coverage">待適配 %1$d 款 · 覆蓋 %2$d%%</string>
     <string name="scroll_to_top">返回頂部</string>
+    <string name="help_empty_results">找不到相關問題，可更換關鍵字或透過下方方式聯繫我們</string>
+    <string name="help_support_section">更多支援</string>
+    <string name="help_email_title">寄送回饋郵件</string>
 </resources>

@@ -6,11 +6,16 @@ import android.content.DialogInterface
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -55,8 +60,16 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
     private var lightboxDialog: Dialog? = null
     private var animatedSheetView: View? = null
     private var shouldPlayEnterAnimation: Boolean = false
+    private val expandedPositions = HashSet<Int>()
     internal var hasBeenDismissed: Boolean = false
         private set
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (expandedPositions.isNotEmpty()) {
+            outState.putIntArray(KEY_EXPANDED_POSITIONS, expandedPositions.toIntArray())
+        }
+    }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         shouldPlayEnterAnimation = savedInstanceState == null
@@ -171,9 +184,13 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
             insets
         }
 
+        expandedPositions.clear()
+        savedInstanceState?.getIntArray(KEY_EXPANDED_POSITIONS)?.forEach { expandedPositions.add(it) }
+
         val releases = ctx.loadDefaultChangelogReleases()
         val blueprintActivity = activity as? BlueprintActivity
         val catalogByResId = blueprintActivity?.currentIconCatalogByResId().orEmpty()
+        val hasDonateEntry = blueprintActivity?.hasChangelogDonateEntry() == true
 
         if (releases.isEmpty()) {
             list.isVisible = false
@@ -185,6 +202,8 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
             list.adapter = ChangelogVersionAdapter(
                 releases = releases,
                 catalogByResId = catalogByResId,
+                expandedPositions = expandedPositions,
+                hasDonateEntry = hasDonateEntry,
                 onIconClick = { icon ->
                     blueprintActivity?.showIconDialog(icon, ICON_CATEGORY_RECENT)
                 },
@@ -194,6 +213,10 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                 onViewAllClick = { release ->
                     dismissAllowingStateLoss()
                     blueprintActivity?.openRecentChangelogIcons(release.title)
+                },
+                onDonateClick = {
+                    dismissAllowingStateLoss()
+                    blueprintActivity?.openDonateFromChangelog()
                 },
             )
         }
@@ -320,9 +343,12 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
     private class ChangelogVersionAdapter(
         private val releases: List<ChangelogRelease>,
         private val catalogByResId: Map<Int, Icon>,
+        private val expandedPositions: MutableSet<Int>,
+        private val hasDonateEntry: Boolean,
         private val onIconClick: (Icon) -> Unit,
         private val onImageClick: (ChangelogImageEntry, Bitmap) -> Unit,
         private val onViewAllClick: (ChangelogRelease) -> Unit,
+        private val onDonateClick: () -> Unit,
     ) : RecyclerView.Adapter<ChangelogVersionAdapter.Holder>() {
 
         private val sharedIconPool = RecyclerView.RecycledViewPool()
@@ -337,23 +363,59 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
             )
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.bind(releases[position], catalogByResId, onIconClick, onImageClick, onViewAllClick)
+            val isLatest = position == 0
+            val isExpanded = isLatest || expandedPositions.contains(position)
+            holder.bind(
+                release = releases[position],
+                position = position,
+                isLatest = isLatest,
+                isExpanded = isExpanded,
+                hasDonateEntry = isLatest && hasDonateEntry,
+                catalogByResId = catalogByResId,
+                onToggleExpand = {
+                    val pos = holder.bindingAdapterPosition
+                    if (pos > 0) {
+                        if (!expandedPositions.add(pos)) {
+                            expandedPositions.remove(pos)
+                        }
+                        notifyItemChanged(pos)
+                    }
+                },
+                onIconClick = onIconClick,
+                onImageClick = onImageClick,
+                onViewAllClick = onViewAllClick,
+                onDonateClick = onDonateClick,
+            )
         }
 
         class Holder(
             view: View,
             sharedIconPool: RecyclerView.RecycledViewPool,
         ) : RecyclerView.ViewHolder(view) {
+            private val earlierHeader: View = view.findViewById(R.id.changelog_earlier_header)
+            private val earlierDivider: View = view.findViewById(R.id.changelog_earlier_divider)
+            private val earlierLabel: MaterialTextView = view.findViewById(R.id.changelog_earlier_label)
             private val card: MaterialCardView = view.findViewById(R.id.changelog_version_card)
+            private val cardInner: LinearLayout = view.findViewById(R.id.changelog_card_inner)
+            private val headerRow: View = view.findViewById(R.id.changelog_header_row)
             private val titleView: MaterialTextView = view.findViewById(R.id.changelog_version_title)
+            private val currentBadge: MaterialTextView = view.findViewById(R.id.changelog_current_badge)
             private val dateView: MaterialTextView = view.findViewById(R.id.changelog_version_date)
-            private val addedPill: MaterialTextView = view.findViewById(R.id.changelog_added_pill)
-            private val updatedPill: MaterialTextView = view.findViewById(R.id.changelog_updated_pill)
+            private val expandChevron: AppCompatImageView = view.findViewById(R.id.changelog_expand_chevron)
+            private val collapsedSummary: MaterialTextView = view.findViewById(R.id.changelog_collapsed_summary)
+            private val detailContainer: LinearLayout = view.findViewById(R.id.changelog_detail_container)
+            private val leadView: MaterialTextView = view.findViewById(R.id.changelog_version_lead)
             private val bulletsContainer: LinearLayout = view.findViewById(R.id.changelog_bullets_container)
+            private val galleryCard: MaterialCardView = view.findViewById(R.id.changelog_gallery_card)
+            private val galleryTitle: MaterialTextView = view.findViewById(R.id.changelog_gallery_title)
             private val iconsStrip: RecyclerView = view.findViewById(R.id.changelog_icons_strip)
             private val viewAllRow: View = view.findViewById(R.id.changelog_view_all_row)
             private val viewAllLabel: MaterialTextView = view.findViewById(R.id.changelog_view_all_label)
             private val viewAllChevron: AppCompatImageView = view.findViewById(R.id.changelog_view_all_chevron)
+            private val donateFooter: View = view.findViewById(R.id.changelog_donate_footer)
+            private val donatePrompt: MaterialTextView = view.findViewById(R.id.changelog_donate_prompt)
+            private val donateAction: MaterialTextView = view.findViewById(R.id.changelog_donate_action)
+            private val donateChevron: AppCompatImageView = view.findViewById(R.id.changelog_donate_chevron)
 
             init {
                 iconsStrip.layoutManager =
@@ -364,10 +426,16 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
             fun bind(
                 release: ChangelogRelease,
+                position: Int,
+                isLatest: Boolean,
+                isExpanded: Boolean,
+                hasDonateEntry: Boolean,
                 catalogByResId: Map<Int, Icon>,
+                onToggleExpand: () -> Unit,
                 onIconClick: (Icon) -> Unit,
                 onImageClick: (ChangelogImageEntry, Bitmap) -> Unit,
                 onViewAllClick: (ChangelogRelease) -> Unit,
+                onDonateClick: () -> Unit,
             ) {
                 val ctx = itemView.context
                 val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -375,99 +443,313 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                 val accent = BlueprintMaterialTheme.accent(ctx)
                 val onSurface = BlueprintMaterialTheme.onSurface(ctx)
                 val onSurfaceVariant = BlueprintMaterialTheme.onSurfaceVariant(ctx)
+                val outline = BlueprintMaterialTheme.outlineVariant(ctx)
                 val cardBg = BlueprintMaterialTheme.surfaceContainerLow(ctx)
                 val surfaceHigh = BlueprintMaterialTheme.surfaceContainerHigh(ctx)
-                val secContainer = BlueprintMaterialTheme.secondaryContainer(ctx)
-                val onSecContainer = BlueprintMaterialTheme.onSecondaryContainer(ctx)
 
-                card.setCardBackgroundColor(cardBg)
+                // "Earlier versions" section header before position 1
+                earlierHeader.isVisible = position == 1
+                if (position == 1) {
+                    earlierDivider.setBackgroundColor(ColorUtils.setAlphaComponent(outline, 140))
+                    earlierLabel.setTextColor(onSurfaceVariant)
+                }
+
+                // Latest release is de-nested (full reading width); earlier releases are compact tonal cards
+                if (isLatest) {
+                    card.setCardBackgroundColor(Color.TRANSPARENT)
+                    card.radius = 0f
+                    cardInner.setPadding(4.dpToPx, 4.dpToPx, 4.dpToPx, 6.dpToPx)
+                } else {
+                    card.setCardBackgroundColor(cardBg)
+                    card.radius = 18.dpToPx.toFloat()
+                    cardInner.setPadding(16.dpToPx, 14.dpToPx, 16.dpToPx, 14.dpToPx)
+                }
+
                 titleView.text = release.title
                 titleView.setTextColor(onSurface)
+                titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isLatest) 22f else 16.5f)
 
-                dateView.text = release.date
-                dateView.isVisible = release.date.isNotBlank()
+                currentBadge.isVisible = isLatest
+                if (isLatest) {
+                    currentBadge.setTextColor(accent)
+                    currentBadge.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 6.dpToPx.toFloat()
+                        setColor(ColorUtils.setAlphaComponent(accent, 28))
+                    }
+                }
+
+                val metaLine = listOfNotNull(
+                    release.date.takeIf { it.isNotBlank() },
+                    if (release.addedCount > 0) ctx.getString(R.string.changelog_added_count, release.addedCount) else null,
+                    if (release.updatedCount > 0) ctx.getString(R.string.changelog_updated_count, release.updatedCount) else null,
+                ).joinToString(" · ")
+                dateView.text = metaLine
+                dateView.isVisible = metaLine.isNotEmpty()
                 dateView.setTextColor(onSurfaceVariant)
 
-                val pillRadius = 12.dpToPx.toFloat()
-                addedPill.isVisible = release.addedCount > 0
-                if (release.addedCount > 0) {
-                    addedPill.text = ctx.getString(R.string.changelog_added_count, release.addedCount)
-                    addedPill.setTextColor(onSecContainer)
-                    addedPill.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = pillRadius
-                        setColor(secContainer)
-                    }
+                expandChevron.isVisible = !isLatest
+                if (!isLatest) {
+                    expandChevron.imageTintList = BlueprintMaterialTheme.csl(onSurfaceVariant)
+                    expandChevron.rotation = if (isExpanded) 90f else 0f
+                    headerRow.isClickable = true
+                    headerRow.isFocusable = true
+                    headerRow.setOnClickListener { onToggleExpand() }
+                } else {
+                    headerRow.isClickable = false
+                    headerRow.isFocusable = false
+                    headerRow.setOnClickListener(null)
                 }
 
-                updatedPill.isVisible = release.updatedCount > 0
-                if (release.updatedCount > 0) {
-                    updatedPill.text = ctx.getString(R.string.changelog_updated_count, release.updatedCount)
-                    updatedPill.setTextColor(onSurfaceVariant)
-                    updatedPill.background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = pillRadius
-                        setColor(surfaceHigh)
-                    }
+                val summaryText = release.displaySummary
+                val showCollapsedSummary = !isExpanded && summaryText.isNotBlank()
+                collapsedSummary.isVisible = showCollapsedSummary
+                if (showCollapsedSummary) {
+                    collapsedSummary.text = summaryText
+                    collapsedSummary.setTextColor(onSurfaceVariant)
+                    collapsedSummary.setOnClickListener { onToggleExpand() }
+                } else {
+                    collapsedSummary.setOnClickListener(null)
                 }
 
-                // Ordered content blocks: interleaved text bullet points and WebP illustrations
+                // Skip body inflation, image decoding, and icon resolution while collapsed
+                if (!isExpanded) {
+                    detailContainer.isVisible = false
+                    bulletsContainer.removeAllViews()
+                    galleryCard.isVisible = false
+                    iconsStrip.adapter = null
+                    donateFooter.isVisible = false
+                    return
+                }
+
+                detailContainer.isVisible = true
+
+                // Editorial lead paragraph
+                leadView.isVisible = release.lead.isNotBlank()
+                if (release.lead.isNotBlank()) {
+                    leadView.text = release.lead
+                    leadView.setTextColor(onSurface)
+                }
+
+                // Ordered content blocks: section headers, text items, and WebP illustrations
                 bulletsContainer.removeAllViews()
                 bulletsContainer.isVisible = release.blocks.isNotEmpty()
-                val dotColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 175)
+                val dotColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 122)
+                val mutedDotColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 92)
+                val mutedTextColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 214)
                 val maxDecodeWidth = ctx.resources.displayMetrics.widthPixels.coerceIn(720, 1440)
 
-                release.blocks.forEachIndexed { idx, block ->
+                var idx = 0
+                while (idx < release.blocks.size) {
                     val prevBlock = if (idx > 0) release.blocks[idx - 1] else null
-                    when (block) {
-                        is ChangelogContentBlock.TextItem -> {
-                            val topGap = when {
-                                prevBlock == null -> 0
-                                prevBlock is ChangelogContentBlock.Illustration -> 18.dpToPx
-                                else -> 8.dpToPx
+                    val block = release.blocks[idx]
+                    if (block is ChangelogContentBlock.SectionHeader && block.muted) {
+                        val mutedStartIdx = idx
+                        val mutedChildren = mutableListOf<ChangelogContentBlock>()
+                        idx += 1
+                        while (
+                            idx < release.blocks.size &&
+                            release.blocks[idx] !is ChangelogContentBlock.SectionHeader
+                        ) {
+                            mutedChildren.add(release.blocks[idx])
+                            idx += 1
+                        }
+                        val mutedItemCount = mutedChildren.count { it is ChangelogContentBlock.TextItem }
+                        val mutedTitle = if (mutedItemCount > 0) {
+                            ctx.getString(R.string.changelog_muted_count, block.title, mutedItemCount)
+                        } else {
+                            block.title
+                        }
+                        val mutedCard = MaterialCardView(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                            ).apply {
+                                if (mutedStartIdx > 0) topMargin = 18.dpToPx
                             }
-                            val row = LinearLayout(ctx).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.TOP
+                            radius = 14.dpToPx.toFloat()
+                            cardElevation = 0f
+                            strokeWidth = 0
+                            setCardBackgroundColor(cardBg)
+                        }
+                        val mutedInner = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(14.dpToPx, 11.dpToPx, 14.dpToPx, 11.dpToPx)
+                        }
+                        val mutedHeaderRow = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            isClickable = true
+                            isFocusable = true
+                        }
+                        val mutedTitleView = MaterialTextView(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(
+                                0,
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                1f,
+                            )
+                            text = mutedTitle
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                            setTextColor(onSurfaceVariant)
+                        }
+                        val mutedChevron = MaterialTextView(ctx).apply {
+                            text = "›"
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                            setTextColor(onSurfaceVariant)
+                            setPadding(8.dpToPx, 0, 2.dpToPx, 0)
+                        }
+                        mutedHeaderRow.addView(mutedTitleView)
+                        mutedHeaderRow.addView(mutedChevron)
+                        mutedInner.addView(mutedHeaderRow)
+
+                        val mutedList = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            isVisible = false
+                            setPadding(0, 8.dpToPx, 0, 0)
+                        }
+                        mutedChildren.forEachIndexed { cIdx, child ->
+                            if (child is ChangelogContentBlock.TextItem) {
+                                val row = LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    gravity = Gravity.TOP
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.MATCH_PARENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    ).apply {
+                                        if (cIdx > 0) topMargin = 7.dpToPx
+                                    }
+                                }
+                                val dot = View(ctx).apply {
+                                    layoutParams = LinearLayout.LayoutParams(3.dpToPx, 3.dpToPx).apply {
+                                        topMargin = 8.dpToPx
+                                        marginEnd = 10.dpToPx
+                                    }
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.OVAL
+                                        setColor(mutedDotColor)
+                                    }
+                                }
+                                val body = MaterialTextView(ctx).apply {
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        0,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        1f,
+                                    )
+                                    text = formatTextItem(child, onSurface, true)
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                                    setTextColor(mutedTextColor)
+                                    setLineSpacing(2.dpToPx.toFloat(), 1.10f)
+                                }
+                                row.addView(dot)
+                                row.addView(body)
+                                mutedList.addView(row)
+                            }
+                        }
+                        mutedHeaderRow.setOnClickListener {
+                            val nowOpen = !mutedList.isVisible
+                            mutedList.isVisible = nowOpen
+                            mutedChevron.rotation = if (nowOpen) 90f else 0f
+                        }
+                        mutedInner.addView(mutedList)
+                        mutedCard.addView(mutedInner)
+                        bulletsContainer.addView(mutedCard)
+                        continue
+                    }
+
+                    val nextBlock = if (idx + 1 < release.blocks.size) release.blocks[idx + 1] else null
+                    when (block) {
+                        is ChangelogContentBlock.SectionHeader -> {
+                            val headerView = MaterialTextView(ctx).apply {
                                 layoutParams = LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT,
                                     LinearLayout.LayoutParams.WRAP_CONTENT,
                                 ).apply {
-                                    if (topGap > 0) topMargin = topGap
+                                    topMargin = when {
+                                        idx == 0 -> 4.dpToPx
+                                        prevBlock is ChangelogContentBlock.Illustration -> 24.dpToPx
+                                        else -> 20.dpToPx
+                                    }
                                 }
+                                text = block.title
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+                                setTypeface(null, Typeface.BOLD)
+                                setTextColor(onSurface)
                             }
-                            val dot = View(ctx).apply {
-                                layoutParams = LinearLayout.LayoutParams(5.dpToPx, 5.dpToPx).apply {
-                                    topMargin = 7.dpToPx
-                                    marginEnd = 10.dpToPx
+                            bulletsContainer.addView(headerView)
+                        }
+
+                        is ChangelogContentBlock.TextItem -> {
+                            val isEditorialIntro = block.leadTitle.isBlank() &&
+                                nextBlock is ChangelogContentBlock.Illustration &&
+                                prevBlock !is ChangelogContentBlock.TextItem
+                            val topGap = when {
+                                prevBlock == null -> 0
+                                prevBlock is ChangelogContentBlock.SectionHeader -> 10.dpToPx
+                                prevBlock is ChangelogContentBlock.Illustration -> 14.dpToPx
+                                else -> 11.dpToPx
+                            }
+                            if (isEditorialIntro) {
+                                val introView = MaterialTextView(ctx).apply {
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.MATCH_PARENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    ).apply {
+                                        if (topGap > 0) topMargin = topGap
+                                    }
+                                    text = block.text
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                                    setTextColor(onSurfaceVariant)
+                                    setLineSpacing(3.dpToPx.toFloat(), 1.12f)
                                 }
-                                background = GradientDrawable().apply {
-                                    shape = GradientDrawable.OVAL
-                                    setColor(dotColor)
+                                bulletsContainer.addView(introView)
+                            } else {
+                                val row = LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    gravity = Gravity.TOP
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.MATCH_PARENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    ).apply {
+                                        if (topGap > 0) topMargin = topGap
+                                    }
                                 }
+                                val dot = View(ctx).apply {
+                                    layoutParams = LinearLayout.LayoutParams(4.dpToPx, 4.dpToPx).apply {
+                                        topMargin = 9.dpToPx
+                                        marginEnd = 10.dpToPx
+                                    }
+                                    background = GradientDrawable().apply {
+                                        shape = GradientDrawable.OVAL
+                                        setColor(dotColor)
+                                    }
+                                }
+                                val body = MaterialTextView(ctx).apply {
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        0,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        1f,
+                                    )
+                                    text = formatTextItem(block, onSurface, false)
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                                    setTextColor(onSurfaceVariant)
+                                    setLineSpacing(
+                                        3.5f * ctx.resources.displayMetrics.density,
+                                        1.10f,
+                                    )
+                                }
+                                row.addView(dot)
+                                row.addView(body)
+                                bulletsContainer.addView(row)
                             }
-                            val body = MaterialTextView(ctx).apply {
-                                layoutParams = LinearLayout.LayoutParams(
-                                    0,
-                                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                                    1f,
-                                )
-                                text = block.text
-                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                                setTextColor(onSurfaceVariant)
-                                setLineSpacing(2.dpToPx.toFloat(), 1.05f)
-                            }
-                            row.addView(dot)
-                            row.addView(body)
-                            bulletsContainer.addView(row)
                         }
 
                         is ChangelogContentBlock.Illustration -> {
                             val entry = block.image
                             val topGap = when {
                                 prevBlock == null -> 0
-                                prevBlock is ChangelogContentBlock.TextItem -> 8.dpToPx
-                                else -> 12.dpToPx
+                                prevBlock is ChangelogContentBlock.SectionHeader -> 10.dpToPx
+                                prevBlock is ChangelogContentBlock.TextItem -> 10.dpToPx
+                                else -> 14.dpToPx
                             }
                             val figure = LinearLayout(ctx).apply {
                                 orientation = LinearLayout.VERTICAL
@@ -489,21 +771,23 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                                 strokeWidth = 0
                                 setCardBackgroundColor(surfaceHigh)
                             }
+                            val maxImgHeightPx = if ((entry.aspectRatio ?: 1.5f) >= 1.0f) 460.dpToPx else 360.dpToPx
                             val imageView = AppCompatImageView(ctx).apply {
                                 layoutParams = FrameLayout.LayoutParams(
                                     FrameLayout.LayoutParams.MATCH_PARENT,
                                     FrameLayout.LayoutParams.WRAP_CONTENT,
                                 )
                                 adjustViewBounds = true
-                                maxHeight = 320.dpToPx
+                                maxHeight = maxImgHeightPx
                                 scaleType = ImageView.ScaleType.FIT_CENTER
                                 contentDescription = entry.caption.ifBlank { entry.src }
                             }
                             figureCard.addView(imageView)
                             figure.addView(figureCard)
 
+                            var captionView: MaterialTextView? = null
                             if (entry.caption.isNotBlank()) {
-                                val captionView = MaterialTextView(ctx).apply {
+                                captionView = MaterialTextView(ctx).apply {
                                     layoutParams = LinearLayout.LayoutParams(
                                         LinearLayout.LayoutParams.MATCH_PARENT,
                                         LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -513,8 +797,9 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                                         marginEnd = 4.dpToPx
                                     }
                                     text = entry.caption
-                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                                     setTextColor(onSurfaceVariant)
+                                    isVisible = false
                                 }
                                 figure.addView(captionView)
                             }
@@ -524,14 +809,18 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                             val figureRef = WeakReference(figure)
                             val cardRef = WeakReference(figureCard)
                             val imageRef = WeakReference(imageView)
+                            val captionRef = WeakReference(captionView)
 
                             val applyBitmap: (Bitmap?) -> Unit = { bmp ->
                                 val f = figureRef.get()
                                 val iv = imageRef.get()
                                 val fc = cardRef.get()
+                                val cv = captionRef.get()
                                 if (f != null && iv != null && fc != null && f.tag == loadToken) {
                                     if (bmp != null && !bmp.isRecycled) {
+                                        iv.minimumHeight = 0
                                         f.isVisible = true
+                                        cv?.isVisible = entry.caption.isNotBlank()
                                         val naturalAspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                                         iv.scaleType = if (naturalAspect < 0.65f) {
                                             ImageView.ScaleType.CENTER_CROP
@@ -541,6 +830,8 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                                         iv.setImageBitmap(bmp)
                                         fc.setOnClickListener { onImageClick(entry, bmp) }
                                     } else {
+                                        iv.minimumHeight = 0
+                                        cv?.isVisible = false
                                         f.isVisible = false
                                     }
                                 }
@@ -550,8 +841,17 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                             if (cached != null && !cached.isRecycled) {
                                 applyBitmap(cached)
                             } else {
-                                // Hide gently until WebP resolves; avoids showing an empty box if missing
-                                figure.isVisible = entry.aspectRatio != null
+                                val hintAspect = entry.aspectRatio
+                                if (hintAspect != null) {
+                                    val estWidth = (ctx.resources.displayMetrics.widthPixels - 40.dpToPx)
+                                        .coerceAtLeast(1)
+                                    imageView.minimumHeight = (estWidth / hintAspect.coerceIn(0.65f, 3.2f))
+                                        .toInt()
+                                        .coerceIn(1, maxImgHeightPx)
+                                    figure.isVisible = true
+                                } else {
+                                    figure.isVisible = false
+                                }
                                 ChangelogImageLoader.loadAsync(
                                     context = ctx,
                                     entry = entry,
@@ -564,31 +864,66 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
                             bulletsContainer.addView(figure)
                         }
                     }
+                    idx += 1
                 }
 
-                // Horizontal icon preview strip + "View all N icons" bar
+                // Unified compact "Icons in this release" gallery card
                 val resolvedIcons = release.resolveIcons(ctx, catalogByResId)
                 val previewIcons = resolvedIcons.take(MAX_PREVIEW_ICONS)
                 val hasIcons = previewIcons.isNotEmpty()
-                iconsStrip.isVisible = hasIcons
-                viewAllRow.isVisible = hasIcons
+                galleryCard.isVisible = hasIcons
                 if (hasIcons) {
-                    iconsStrip.adapter = PreviewIconStripAdapter(previewIcons, onIconClick)
-
-                    val actionShape = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = 14.dpToPx.toFloat()
-                        setColor(surfaceHigh)
-                    }
-                    viewAllRow.background = RippleDrawable(
-                        BlueprintMaterialTheme.csl(ColorUtils.setAlphaComponent(accent, 34)),
-                        actionShape,
-                        actionShape,
-                    )
-                    viewAllLabel.text = ctx.getString(R.string.changelog_view_icons, resolvedIcons.size)
+                    galleryCard.setCardBackgroundColor(if (isLatest) cardBg else surfaceHigh)
+                    galleryTitle.setTextColor(onSurface)
+                    viewAllLabel.text = ctx.getString(R.string.changelog_view_all_short, resolvedIcons.size)
                     viewAllLabel.setTextColor(accent)
                     viewAllChevron.imageTintList = BlueprintMaterialTheme.csl(accent)
                     viewAllRow.setOnClickListener { onViewAllClick(release) }
+                    iconsStrip.adapter = PreviewIconStripAdapter(previewIcons, onIconClick)
+                } else {
+                    iconsStrip.adapter = null
+                    viewAllRow.setOnClickListener(null)
+                }
+
+                // Quiet 1-line native donate footer link (after gallery card on latest release)
+                donateFooter.isVisible = hasDonateEntry
+                if (hasDonateEntry) {
+                    donatePrompt.setTextColor(onSurfaceVariant)
+                    donateAction.setTextColor(accent)
+                    donateChevron.imageTintList = BlueprintMaterialTheme.csl(accent)
+                    donateFooter.setOnClickListener { onDonateClick() }
+                } else {
+                    donateFooter.setOnClickListener(null)
+                }
+            }
+
+            private fun formatTextItem(
+                block: ChangelogContentBlock.TextItem,
+                leadColor: Int,
+                muted: Boolean,
+            ): CharSequence {
+                if (muted) return block.text
+                if (block.leadTitle.isNotBlank()) {
+                    val separator = if (block.leadTitle.any { it.code > 127 }) "：" else ": "
+                    val prefix = "${block.leadTitle}$separator"
+                    return SpannableStringBuilder(prefix + block.text).apply {
+                        setSpan(ForegroundColorSpan(leadColor), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(StyleSpan(Typeface.BOLD), 0, prefix.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                val text = block.text
+                val zh = text.indexOf('：')
+                val en = text.indexOf(": ")
+                val sepIndex = when {
+                    zh in 1..20 -> zh
+                    en in 1..26 -> en
+                    else -> -1
+                }
+                val leadEnd = if (sepIndex > 0) sepIndex + if (text[sepIndex] == '：') 1 else 2 else -1
+                if (leadEnd <= 0 || leadEnd >= text.length) return text
+                return SpannableStringBuilder(text).apply {
+                    setSpan(ForegroundColorSpan(leadColor), 0, leadEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(StyleSpan(Typeface.BOLD), 0, leadEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
         }
@@ -637,6 +972,7 @@ class ChangelogBottomSheetDialogFragment : BottomSheetDialogFragment() {
 
     companion object {
         internal const val TAG = "changelog_bottom_sheet_fragment"
+        private const val KEY_EXPANDED_POSITIONS = "changelog_expanded_positions"
         private const val MAX_PREVIEW_ICONS = 14
 
         fun create(): ChangelogBottomSheetDialogFragment = ChangelogBottomSheetDialogFragment()

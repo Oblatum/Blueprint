@@ -28,6 +28,7 @@
     <string name="icon_cat_samsung">Samsung</string>
     <string name="icon_cat_huawei">Huawei</string>
     <string name="icon_cat_oneplus">OnePlus</string>
+    <string name="icon_cat_smartisan">Smartisan</string>
     <string name="icon_cat_other_systems">Other</string>
     <string name="icon_cat_dynamic">Dynamic</string>
     <string name="icon_cat_social">Social</string>
@@ -44,8 +45,15 @@
     <string name="changelog_updated_count">Updated %1$d</string>
     <string name="changelog_all_count">All %1$d</string>
     <string name="changelog_view_icons">View all %1$d icons</string>
+    <string name="changelog_view_all_short">View all %1$d</string>
     <string name="changelog_view_full">Full changelog</string>
     <string name="changelog_empty">No changelog entries yet</string>
+    <string name="changelog_current_badge">Current</string>
+    <string name="changelog_earlier_versions">Earlier versions</string>
+    <string name="changelog_release_icons_title">Icons in this release</string>
+    <string name="changelog_muted_count">%1$s · %2$d items</string>
+    <string name="changelog_donate_footer_prompt">Enjoying Oblatum?</string>
+    <string name="changelog_donate_footer_action">Buy me a coffee</string>
 
     <string name="apply_now">Apply now</string>
     <string name="apply_action_short">Apply</string>
@@ -58,7 +66,9 @@
     <string name="apply_desc_coverage_replace">Replaces %1$d app icons on this device (%2$d%%)</string>
     <string name="apply_desc_hyperchanger">Apply %1$s via desktop icon customization</string>
     <string name="apply_desc_gip">Apply %1$s system-wide via Xposed</string>
+    <string name="apply_desc_coloros">Open system icon style settings to apply %1$s</string>
     <string name="apply_desc_launcher">Apply %1$s directly to this launcher</string>
+    <string name="apply_coloros_manual_guide">On your home screen, pinch in or long-press an empty area → tap “Icons” → select “%1$s”.</string>
     <string name="apply_desc_unsupported">This launcher does not support icon packs</string>
     <string name="apply_empty_hero_title">No supported launcher detected</string>
     <string name="apply_empty_hero_desc">Use a system module below or install a supported third-party launcher</string>
@@ -69,7 +79,7 @@
     <string name="apply_theme_xiaomi">Xiaomi Themes</string>
     <string name="apply_theme_xiaomi_sub">HyperOS / MIUI official theme store</string>
     <string name="apply_theme_oppo">OPPO Theme Store</string>
-    <string name="apply_theme_oppo_sub">ColorOS / OnePlus / realme theme store</string>
+    <string name="apply_theme_oppo_sub">ColorOS / OnePlus / realme Theme Store package</string>
     <string name="apply_theme_huawei">Huawei Themes</string>
     <string name="apply_theme_huawei_sub">HarmonyOS / MagicOS theme store</string>
     <string name="apply_planned_toast">%1$s integration is planned — stay tuned</string>
@@ -82,4 +92,7 @@
     <string name="request_selected_coverage">%1$d / %2$d selected · %3$d%% covered</string>
     <string name="request_pending_coverage">%1$d unadapted · %2$d%% covered</string>
     <string name="scroll_to_top">Back to top</string>
+    <string name="help_empty_results">No matching questions. Try different keywords or reach out below.</string>
+    <string name="help_support_section">Need more help</string>
+    <string name="help_email_title">Send feedback email</string>
 </resources>

@@ -423,6 +423,13 @@ abstract class BlueprintActivity : FramesActivity(), RequestCallback {
         }
     }
 
+    internal fun hasChangelogDonateEntry(): Boolean = createHomeDonationCard() != null
+
+    internal fun openDonateFromChangelog() {
+        val card = createHomeDonationCard() ?: return
+        onHomeDonationCardClicked(card)
+    }
+
     private fun dismissConsentDialog() {
         try {
             consentDialog?.dismiss()

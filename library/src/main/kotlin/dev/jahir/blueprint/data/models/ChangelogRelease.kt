@@ -46,7 +46,14 @@ data class ChangelogImageEntry(
 }
 
 sealed class ChangelogContentBlock {
-    data class TextItem(val text: String) : ChangelogContentBlock()
+    data class SectionHeader(
+        val title: String,
+        val muted: Boolean = false,
+    ) : ChangelogContentBlock()
+    data class TextItem(
+        val text: String,
+        val leadTitle: String = "",
+    ) : ChangelogContentBlock()
     data class Illustration(val image: ChangelogImageEntry) : ChangelogContentBlock()
 }
 
@@ -54,6 +61,7 @@ data class ChangelogRelease(
     val title: String,
     val date: String = "",
     val summary: String = "",
+    val lead: String = "",
     val items: List<String> = emptyList(),
     val iconEntries: List<ChangelogIconEntry> = emptyList(),
     val blocks: List<ChangelogContentBlock> = items.map { ChangelogContentBlock.TextItem(it) },
@@ -156,22 +164,45 @@ internal class ChangelogXmlAccumulator {
     private var currentTitle: String? = null
     private var currentDate = ""
     private var currentSummary = ""
+    private var currentLead = ""
     private val currentItems = mutableListOf<String>()
     private val currentBlocks = mutableListOf<ChangelogContentBlock>()
     private val currentIcons = mutableListOf<ChangelogIconEntry>()
 
-    fun onVersion(title: String, date: String = "", summary: String = "") {
+    fun onVersion(
+        title: String,
+        date: String = "",
+        summary: String = "",
+        lead: String = "",
+    ) {
         flush()
         currentTitle = title.trim()
         currentDate = date.trim()
         currentSummary = summary.trim()
+        currentLead = lead.trim()
     }
 
-    fun onItem(text: String) {
-        val clean = text.trim()
+    fun onSection(title: String, muted: Boolean = false) {
+        val clean = title.trim()
         if (clean.isEmpty()) return
-        currentItems.add(clean)
-        currentBlocks.add(ChangelogContentBlock.TextItem(clean))
+        currentBlocks.add(ChangelogContentBlock.SectionHeader(title = clean, muted = muted))
+    }
+
+    fun onItem(text: String, title: String = "") {
+        val cleanText = text.trim()
+        val cleanTitle = title.trim()
+        if (cleanText.isEmpty() && cleanTitle.isEmpty()) return
+        val resolvedText = cleanText.ifEmpty { cleanTitle }
+        val resolvedTitle = if (cleanText.isNotEmpty()) cleanTitle else ""
+        currentItems.add(
+            if (resolvedTitle.isNotEmpty()) "$resolvedTitle · $resolvedText" else resolvedText,
+        )
+        currentBlocks.add(
+            ChangelogContentBlock.TextItem(
+                text = resolvedText,
+                leadTitle = resolvedTitle,
+            ),
+        )
     }
 
     fun onImage(
@@ -208,15 +239,36 @@ internal class ChangelogXmlAccumulator {
         return releases.toList()
     }
 
+    private fun pruneEmptySections(blocks: List<ChangelogContentBlock>): List<ChangelogContentBlock> {
+        if (blocks.isEmpty()) return emptyList()
+        val out = ArrayList<ChangelogContentBlock>(blocks.size)
+        var pendingHeader: ChangelogContentBlock.SectionHeader? = null
+        for (block in blocks) {
+            when (block) {
+                is ChangelogContentBlock.SectionHeader -> pendingHeader = block
+                else -> {
+                    pendingHeader?.let {
+                        out.add(it)
+                        pendingHeader = null
+                    }
+                    out.add(block)
+                }
+            }
+        }
+        return out
+    }
+
     private fun flush() {
         val title = currentTitle
+        val prunedBlocks = pruneEmptySections(currentBlocks)
         if (
             !title.isNullOrBlank() &&
             (
-                currentBlocks.isNotEmpty() ||
+                prunedBlocks.isNotEmpty() ||
                     currentItems.isNotEmpty() ||
                     currentIcons.isNotEmpty() ||
-                    currentSummary.isNotBlank()
+                    currentSummary.isNotBlank() ||
+                    currentLead.isNotBlank()
                 )
         ) {
             releases.add(
@@ -224,14 +276,16 @@ internal class ChangelogXmlAccumulator {
                     title = title,
                     date = currentDate,
                     summary = currentSummary,
+                    lead = currentLead,
                     items = currentItems.toList(),
                     iconEntries = currentIcons.distinctBy { it.drawableName },
-                    blocks = currentBlocks.toList(),
+                    blocks = prunedBlocks,
                 ),
             )
         }
         currentDate = ""
         currentSummary = ""
+        currentLead = ""
         currentItems.clear()
         currentBlocks.clear()
         currentIcons.clear()
@@ -246,7 +300,7 @@ internal class ChangelogXmlAccumulator {
 object ChangelogImageLoader {
     private val maxCacheKb = (Runtime.getRuntime().maxMemory() / 1024L / 16L)
         .toInt()
-        .coerceIn(4 * 1024, 16 * 1024)
+        .coerceIn(4 * 1024, 24 * 1024)
 
     private val cache = object : LruCache<String, Bitmap>(maxCacheKb) {
         override fun sizeOf(key: String, value: Bitmap): Int =
@@ -391,10 +445,20 @@ fun Context.loadChangelogReleases(@XmlRes changelogResId: Int): List<ChangelogRe
                                 title = parser.attrText("title"),
                                 date = parser.attrText("date"),
                                 summary = parser.attrText("summary"),
+                                lead = parser.attrText("lead"),
+                            )
+                        }
+                        "section" -> {
+                            accumulator.onSection(
+                                title = parser.attrText("title"),
+                                muted = parser.attrText("tone").equals("muted", ignoreCase = true),
                             )
                         }
                         "item" -> {
-                            accumulator.onItem(parser.attrText("text"))
+                            accumulator.onItem(
+                                text = parser.attrText("text"),
+                                title = parser.attrText("title"),
+                            )
                         }
                         "image", "illustration" -> {
                             accumulator.onImage(

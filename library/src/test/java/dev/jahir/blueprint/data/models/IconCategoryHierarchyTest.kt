@@ -10,6 +10,10 @@ class IconCategoryHierarchyTest {
     fun groupsSystemBrandsUnderSingleSystemCategoryWithSubFilters() {
         val raw = listOf(
             IconsCategory("New and Update", arrayListOf(Icon("ChatGPT", 10))),
+            IconsCategory("Other Systems", arrayListOf(Icon("Flyme Toolbox", 8))),
+            IconsCategory("iOS", arrayListOf(Icon("iOS Camera", 7))),
+            IconsCategory("Smartisan", arrayListOf(Icon("Smartisan Notes", 6))),
+            IconsCategory("vivo", arrayListOf(Icon("vivo Camera", 9))),
             IconsCategory("OPPO Alt", arrayListOf(Icon("OPPO Camera Alt", 5))),
             IconsCategory("OPPO", arrayListOf(Icon("OPPO Camera", 2), Icon("OPPO Notes", 3))),
             IconsCategory("System Basic", arrayListOf(Icon("Phone", 1))),
@@ -22,8 +26,12 @@ class IconCategoryHierarchyTest {
                     Icon("Phone", 1),
                     Icon("OPPO Camera", 2),
                     Icon("OPPO Notes", 3),
-                    Icon("OPPO Camera Alt", 5),
                     Icon("MIUI Gallery", 4),
+                    Icon("OPPO Camera Alt", 5),
+                    Icon("Smartisan Notes", 6),
+                    Icon("iOS Camera", 7),
+                    Icon("Flyme Toolbox", 8),
+                    Icon("vivo Camera", 9),
                     Icon("ChatGPT", 10),
                     Icon("Genshin", 20),
                 ),
@@ -37,13 +45,16 @@ class IconCategoryHierarchyTest {
         )
         // System sub-categories start with "System All" followed by canonical brand order
         assertEquals(
-            listOf("System All", "System Basic", "Xiaomi", "OPPO", "OPPO Alt"),
+            listOf("System All", "System Basic", "Xiaomi", "OPPO", "OPPO Alt", "vivo", "Smartisan", "iOS", "Other Systems"),
             grouped.systemSubCategories.map { it.title },
         )
-        assertEquals(5, grouped.resolveSystemIcons("System All").size)
+        assertEquals(9, grouped.resolveSystemIcons("System All").size)
         assertEquals(listOf(4), grouped.resolveSystemIcons("Xiaomi").map { it.resId })
         assertEquals(listOf(2, 3), grouped.resolveSystemIcons("OPPO").map { it.resId })
         assertEquals(listOf(5), grouped.resolveSystemIcons("OPPO Alt").map { it.resId })
+        assertEquals(listOf(9), grouped.resolveSystemIcons("vivo").map { it.resId })
+        assertEquals(listOf(6), grouped.resolveSystemIcons("Smartisan").map { it.resId })
+        assertEquals(listOf(7), grouped.resolveSystemIcons("iOS").map { it.resId })
     }
 
     @Test

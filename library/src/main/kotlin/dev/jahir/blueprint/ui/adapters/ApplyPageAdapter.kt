@@ -21,6 +21,7 @@ import dev.jahir.blueprint.data.models.ApplyPageGroups
 import dev.jahir.blueprint.data.models.Launcher
 import dev.jahir.blueprint.data.models.PlannedThemeApp
 import dev.jahir.blueprint.data.models.isSystemIconModule
+import dev.jahir.blueprint.data.models.supportedApplyDescriptionRes
 import dev.jahir.blueprint.ui.BlueprintMaterialTheme
 import dev.jahir.frames.extensions.context.getAppName
 import dev.jahir.frames.extensions.resources.dpToPx
@@ -98,13 +99,10 @@ internal class ApplyPageAdapter(
                 ),
             )
             installedList.forEachIndexed { idx, launcher ->
-                val subtitle = when {
-                    !launcher.isActuallySupported -> context.getString(R.string.apply_desc_unsupported)
-                    launcher == Launcher.HYPERCHANGER ->
-                        context.getString(R.string.apply_desc_hyperchanger, appName)
-                    launcher == Launcher.GIP ->
-                        context.getString(R.string.apply_desc_gip, appName)
-                    else -> context.getString(R.string.apply_desc_launcher, appName)
+                val subtitle = if (!launcher.isActuallySupported) {
+                    context.getString(R.string.apply_desc_unsupported)
+                } else {
+                    context.getString(launcher.supportedApplyDescriptionRes(), appName)
                 }
                 list.add(
                     Entry.LauncherRow(
@@ -278,11 +276,7 @@ internal class ApplyPageAdapter(
                         item.coverage.percent,
                     )
                 } else {
-                    when (launcher) {
-                        Launcher.HYPERCHANGER -> ctx.getString(R.string.apply_desc_hyperchanger, appName)
-                        Launcher.GIP -> ctx.getString(R.string.apply_desc_gip, appName)
-                        else -> ctx.getString(R.string.apply_desc_launcher, appName)
-                    }
+                    ctx.getString(launcher.supportedApplyDescriptionRes(), appName)
                 }
                 ctaBtn.isVisible = true
                 ctaBtn.setOnClickListener { onLauncherClick(launcher, true) }

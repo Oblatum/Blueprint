@@ -47,6 +47,13 @@ enum class Launcher(
         R.drawable.ic_apex,
         showOnlyIfInstalled = true
     ),
+    COLOROS(
+        "coloros",
+        "ColorOS",
+        arrayOf("com.oplus.uxdesign"),
+        R.drawable.ic_theme_oppo,
+        showOnlyIfInstalled = true
+    ),
     GIP(
         "gip",
         "Global Icon Pack",
